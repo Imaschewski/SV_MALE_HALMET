@@ -24,6 +24,11 @@
 #include "counting_nmea2000.h"
 
 #include "n2k_senders.h"
+#include "n2k_receiver.h"
+#include "n2k_tank_sender.h"
+#include "diesel_tank.h"
+#include "freshwater_tank.h"
+#include "esp_timer.h"
 #include "sensesp/net/discovery.h"
 #include "sensesp/sensors/analog_input.h"
 #include "sensesp/sensors/digital_input.h"
@@ -73,6 +78,9 @@ std::shared_ptr<SystemStatusLed> system_status_led;
 
 #ifdef ENABLE_NMEA2000_OUTPUT
 CountingNMEA2000* nmea2000;
+halmet::N2kReceiver n2k_receiver;
+std::shared_ptr<halmet::DieselTank> diesel_tank;
+std::shared_ptr<halmet::FreshwaterTank> freshwater_tank;
 elapsedMillis n2k_time_since_rx = 0;
 // Received-message counter shown on the status page.
 ObservableValue<int> n2k_rx_counter{0};
@@ -218,9 +226,10 @@ void setup() {
   nmea2000->EnableForward(false);
 
   // Count received N2K messages and feed the watchdog.
-  nmea2000->SetMsgHandler([](const tN2kMsg&) {
+  nmea2000->SetMsgHandler([](const tN2kMsg& msg) {
     n2k_rx_counter.set(n2k_rx_counter.get() + 1);
     n2k_time_since_rx = 0;
+    n2k_receiver.receive(msg, esp_timer_get_time() / 1000ULL);
   });
 
   nmea2000->Open();
@@ -261,18 +270,22 @@ void setup() {
   // auto tank_a4_volume = ConnectTankSender(ads1115, 3, "A4");
 
 #ifdef ENABLE_NMEA2000_OUTPUT
-  // Tank 1, instance 0. Capacity 200 liters. You can change the capacity
-  // in the web UI as well.
-  // EDIT: Make sure this matches your tank configuration above.
-  N2kFluidLevelSender* tank_a1_sender = new N2kFluidLevelSender(
-      "/Tanks/Fuel/NMEA 2000", 0, N2kft_Fuel, 200, nmea2000);
-
-  ConfigItem(tank_a1_sender)
-      ->set_title("Tank A1 NMEA 2000")
-      ->set_description("NMEA 2000 tank sender for tank A1")
-      ->set_sort_order(3005);
-
-  tank_a1_volume->connect_to(&(tank_a1_sender->tank_level_));
+  diesel_tank = std::make_shared<halmet::DieselTank>();
+  freshwater_tank = std::make_shared<halmet::FreshwaterTank>();
+  event_loop()->onRepeat(kTankSendIntervalMs, []() {
+    const uint64_t now_ms = esp_timer_get_time() / 1000ULL;
+    tN2kMsg msg;
+    if (build_tank_fluid_level(msg, diesel_tank->diesel_percent(),
+                              diesel_tank->calibrated(), false, now_ms) &&
+        !nmea2000->SendMsg(msg)) {
+      ESP_LOGW("Tank N2K", "Could not send diesel fluid level");
+    }
+    if (build_tank_fluid_level(msg, freshwater_tank->freshwater_percent(),
+                              freshwater_tank->calibrated(), true, now_ms) &&
+        !nmea2000->SendMsg(msg)) {
+      ESP_LOGW("Tank N2K", "Could not send freshwater fluid level");
+    }
+  });
 #endif  // ENABLE_NMEA2000_OUTPUT
 
   if (display_present) {

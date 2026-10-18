@@ -9,6 +9,11 @@ By default, the example firmware is configured to read the engine RPM from input
 To customize the software for your own purposes, edit the `src/main.cpp` file.
 Parts intended to be customized are marked with `EDIT:` comments.
 
+This checkout is the SV Malé HALMET project based on the official Hat Labs
+firmware. Project responsibilities and the HALMET↔DISPLAY boundary are
+documented in [AI_WORKING_STATE.md](AI_WORKING_STATE.md) and
+[`docs/project/`](docs/project/).
+
 ## Building and flashing
 
 `pio run` builds the `halmet_espidf` environment, which compiles ESP-IDF from source so that `sdkconfig.defaults` takes effect. This is the build to flash: it enables the dynamic mbedTLS buffers that let the device hold a TLS connection to a Signal K server. The first build downloads ESP-IDF (several hundred megabytes) and takes several minutes; later builds are incremental.

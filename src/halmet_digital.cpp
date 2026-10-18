@@ -9,11 +9,7 @@
 
 using namespace sensesp;
 
-// Default RPM count scale factor, corresponds to 100 pulses per revolution.
-// This is rarely, if ever correct.
-const float kDefaultFrequencyScale = 1 / 100.;
-
-FloatProducer* ConnectTachoSender(int pin, String name,
+halmet::RpmController* ConnectTachoSender(int pin, String name,
                                   bool enable_signalk_output) {
   char config_path[80];
   char sk_path[80];
@@ -35,19 +31,13 @@ FloatProducer* ConnectTachoSender(int pin, String name,
       ->set_title(config_title)
       ->set_description(config_description);
 
-  snprintf(config_path, sizeof(config_path), "/Tacho %s/Revolution Multiplier",
-           name.c_str());
-  snprintf(config_title, sizeof(config_title), "Tacho %s Multiplier",
-           name.c_str());
-  snprintf(config_description, sizeof(config_description),
-           "Tacho %s Multiplier", name.c_str());
-  auto tacho_frequency = new Frequency(kDefaultFrequencyScale, config_path);
-
-  ConfigItem(tacho_frequency)
-      ->set_title(config_title)
-      ->set_description(config_description);
-
+  // Raw RPM uses one pulse as one nominal revolution; W scaling is calibrated
+  // exclusively by RpmController, not by a second persisted multiplier.
+  auto tacho_frequency = new Frequency(1);
   tacho_input->connect_to(tacho_frequency);
+  snprintf(config_path, sizeof(config_path), "/Tacho %s/RPM", name.c_str());
+  auto rpm = new halmet::RpmController(config_path);
+  tacho_frequency->connect_to(rpm);
 
   if (enable_signalk_output) {
     snprintf(config_path, sizeof(config_path), "/Tacho %s/Revolutions SK Path",
@@ -72,10 +62,10 @@ FloatProducer* ConnectTachoSender(int pin, String name,
         ->set_title(config_title)
         ->set_description(config_description);
 
-    tacho_frequency->connect_to(tacho_frequency_sk_output);
+    rpm->connect_to(tacho_frequency_sk_output);
   }
 
-  return tacho_frequency;
+  return rpm;
 }
 
 BoolProducer* ConnectAlarmSender(int pin, String name,
