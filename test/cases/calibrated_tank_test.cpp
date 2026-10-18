@@ -1,5 +1,5 @@
-#include "../src/freshwater_tank.h"
-#include "../src/diesel_tank.h"
+#include "../../src/freshwater_tank.h"
+#include "../../src/diesel_tank.h"
 
 #include <cassert>
 #include <cmath>
@@ -133,4 +133,5 @@ int main() {
          MeasurementQuality::UNAVAILABLE);
   TestTank<FreshwaterTank>();
   TestTank<DieselTank>();
+  return 0;
 }

@@ -1,4 +1,4 @@
-#include "../src/n2k_tank_sender.h"
+#include "../../src/n2k_tank_sender.h"
 
 #include <cassert>
 #include <cmath>
@@ -72,4 +72,5 @@ int main() {
     packet(freshwater, 100);
     packet(freshwater, 37.5f);
   }
+  return 0;
 }

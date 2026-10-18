@@ -1,4 +1,4 @@
-#include "../src/engine_rpm.h"
+#include "../../src/engine_rpm.h"
 
 using halmet::EngineRpm;
 using halmet::MeasurementQuality;

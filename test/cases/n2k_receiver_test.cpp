@@ -1,4 +1,4 @@
-#include "../src/n2k_receiver.h"
+#include "../../src/n2k_receiver.h"
 
 #include <cassert>
 #include <cmath>
@@ -187,4 +187,5 @@ int main() {
   wind();
   environment();
   motion();
+  return 0;
 }
