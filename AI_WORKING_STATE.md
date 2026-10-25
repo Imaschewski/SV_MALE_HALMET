@@ -4,7 +4,7 @@
 
 - **HALMET** verarbeitet direkte Sensoren und NMEA-2000-Daten, übernimmt
   Hardware-I/O, Datenqualität und die fachliche Kalibrierung. HALMET ist die
-  alleinige autoritative Quelle für Sensor- und Kalibrierdaten.
+  Single Source of Truth für Sensorik, Kalibrierung, Validität und Alarmzustände.
 - **DISPLAY** übernimmt Waveshare-HMI, Darstellung, Graphen, Historie,
   Wetterinterpretation und Benutzerinteraktion.
 - Daten gehen von direkten Sensoren und NMEA 2000 über HALMET zum DISPLAY.
@@ -12,6 +12,30 @@
 - Die Projekte bleiben getrennt: Implementierungsdetails und Quellcode werden
   nicht zwischen ihnen kopiert. Gemeinsame Schnittstellenentscheidungen werden
   nachvollziehbar in `docs/project/DISPLAY_INTERFACE.md` festgehalten.
+
+## Verbindlicher HALMET↔DISPLAY-Vertrag – 25.10.2026
+
+- Boardabstand ca. 1 m; direkte bidirektionale 3,3-V-TTL-UART-Verbindung.
+  Kein RS-485 im aktuellen Aufbau und keine zusätzliche galvanische Trennung.
+  RS-485 ist nur Fallback bei realen EMV-/Störproblemen.
+- HALMET GPIO17 / TX → DISPLAY UART RX / GPIO44.
+- HALMET GPIO16 / RX ← DISPLAY UART TX / GPIO43.
+- HALMET GND ↔ DISPLAY GND: TX/RX gekreuzt, gemeinsame Signalmasse.
+- Keine 3,3-V- oder 5-V-Versorgung zwischen den Boards. HALMET versorgt
+  DISPLAY nicht. DISPLAY besitzt eine eigene Versorgung über den vorhandenen
+  12-V→5-V-Wandler; HALMET besitzt eine eigene Versorgung.
+  UART-Signalpegel ausschließlich 3,3 V.
+- UART: 115200 Baud, 8 Datenbits, keine Parität, 1 Stoppbit (8N1),
+  kein Hardware-Flow-Control.
+- Datenweg: Sensoren + NMEA 2000 → HALMET → UART → DISPLAY.
+  Rückrichtung: DISPLAY → UART → HALMET, insbesondere für
+  Alarmquittierungsanforderungen, Kalibrierbefehle und Kalibrierwerte;
+  später weitere ausdrücklich definierte Steuerbefehle.
+- NMEA 2000 bleibt am HALMET; DISPLAY erhält keine zusätzliche direkte
+  NMEA-2000-Verbindung.
+- Der konkrete Nachrichten-/Framevertrag wird als nächster gemeinsamer
+  Schnittstellenvertrag separat definiert. Die physische Festlegung ist
+  verbindlich, UART-Anbindung und Hardwareverifikation stehen weiterhin aus.
 
 ## Verbindliche Arbeitsregeln
 
@@ -44,9 +68,8 @@
   Prozentwert. Ohne reale gültige Werte bleibt der Versand inaktiv.
 - Normalisierter N2K-Empfang für Position, UTC/Offset, Wind, Außenumwelt und
   Motion; erste gültige Quelle je Datengruppe bis Neustart gebunden.
-- UART ist elektrisch vorgesehen: GPIO17 TX, GPIO16 RX, direkte TTL-Verbindung
-  mit gemeinsamer GND; DISPLAY separat am vorhandenen 12→5-V-Wandler,
-  kein zusätzlicher UART-Isolator. Noch kein Protokoll und keine UART-Anbindung.
+- UART war elektrisch vorgesehen; die verbindliche Präzisierung vom
+  25.10.2026 steht oben. Noch kein Protokoll und keine UART-Anbindung.
 - Keine automatische Quellenumschaltung und keine Sea-State-/Wellenberechnung.
 
 **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.** Gezielte

@@ -1,6 +1,8 @@
 # Aktueller Projektstand
 
 Stand: 18.10.2026 – akzeptierter Software-Meilenstein.
+Dokumentationsnachtrag: verbindlicher physischer HALMET↔DISPLAY-Vertrag
+vom 25.10.2026; kein neuer Implementierungs- oder Hardwareprüfstand.
 
 **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.**
 Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
@@ -72,10 +74,26 @@ Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
 - Direkte Alarmhardware, Polarität/Schutz, Buzzer-Treiber und beleuchteter
   Quittiertaster offen; vorhandene Beispiele sind keine fertige SV-Malé-
   Alarmimplementierung.
-- HALMET-DISPLAY-Protokoll und UART-Implementierung fehlen. Festgelegt sind
-  GPIO17 TX → DISPLAY RX, GPIO16 RX ← DISPLAY TX, direkte TTL-UART mit
-  gemeinsamer GND, separate DISPLAY-Versorgung über vorhandenen 12→5-V-Wandler,
-  kein zusätzlicher UART-Isolator. Reale Verbindung noch nicht getestet.
+- HALMET-DISPLAY-Protokoll und UART-Implementierung fehlen. Verbindlich seit
+  25.10.2026: ca. 1 m, direkte bidirektionale 3,3-V-TTL-UART,
+  HALMET GPIO17 / TX → DISPLAY UART RX / GPIO44,
+  HALMET GPIO16 / RX ← DISPLAY UART TX / GPIO43,
+  HALMET GND ↔ DISPLAY GND; TX/RX gekreuzt.
+  115200 Baud, 8 Datenbits, keine Parität, 1 Stoppbit, kein Hardware-Flow-Control.
+  Kein RS-485 im aktuellen Aufbau, keine zusätzliche galvanische Trennung;
+  RS-485 nur Fallback bei realen EMV-/Störproblemen.
+  Keine 3,3-V- oder 5-V-Versorgung zwischen den Boards; HALMET versorgt
+  DISPLAY nicht. Beide haben eigene Versorgung, DISPLAY über den vorhandenen
+  12-V→5-V-Wandler. UART-Signalpegel ausschließlich 3,3 V.
+  Reale Verbindung noch nicht getestet. Der konkrete Nachrichten-/Framevertrag
+  wird als nächster gemeinsamer Schnittstellenvertrag separat definiert.
+  Vollständiger Vertrag: [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md).
+- Sensoren + NMEA 2000 → HALMET → UART → DISPLAY;
+  DISPLAY → UART → HALMET für Alarmquittierungsanforderungen,
+  Kalibrierbefehle und Kalibrierwerte, später weitere ausdrücklich definierte
+  Steuerbefehle. HALMET bleibt Single Source of Truth für Sensorik,
+  Kalibrierung, Validität und Alarmzustände. NMEA 2000 bleibt am HALMET;
+  DISPLAY wird nicht zusätzlich direkt mit NMEA 2000 verbunden.
 - Keine Sea-State-/Wellenberechnung; eigene IMU nur später bei Bedarf.
   Konkrete direkte Umweltsensorik und weitere elektrische I/O-Details offen.
 - DISPLAY bleibt getrennt und unverändert; HALMET bleibt autoritativ.

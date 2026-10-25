@@ -11,16 +11,20 @@ Das System besteht aus zwei eigenständigen Firmware-Projekten:
 
 ```text
 Direkte Sensoren ─┐
-                  ├─> HALMET ──> DISPLAY
-NMEA 2000 ────────┘       ^          │
-                          └──────────┘
-                   Befehle und Kalibrierwerte
+                  ├─> HALMET ──UART──> DISPLAY
+NMEA 2000 ────────┘       ^               │
+                          └────UART───────┘
+                 Alarmquittierungsanforderungen,
+                 Kalibrierbefehle und Kalibrierwerte
 ```
 
-HALMET ist die Single Source of Truth für Sensor- und Kalibrierdaten. Das
+HALMET ist die Single Source of Truth für Sensorik, Kalibrierung, Validität und
+Alarmzustände. NMEA 2000 bleibt am HALMET; DISPLAY wird nicht zusätzlich direkt
+mit NMEA 2000 verbunden. Das
 DISPLAY zeigt HALMET-Daten an und kann Bedienhandlungen bzw. Kalibrierwerte an
 HALMET übermitteln; es führt keine konkurrierende fachliche Sensoraufbereitung
-oder autoritative Kalibrierung aus.
+oder autoritative Kalibrierung aus. Spätere weitere Steuerbefehle müssen
+ausdrücklich definiert werden.
 
 ## Projektwissen
 
@@ -53,9 +57,24 @@ Synchronisation und keinen Austausch kompletter Quellcodebestände.
   keine automatische Umschaltung. Heave nur bei tatsächlichem Empfang vom
   gebundenen Motion-Sender, keine Seegangsberechnung.
 
-Der spätere DISPLAY-Transport ist direkte TTL-UART mit gemeinsamer GND:
-HALMET GPIO17 TX → DISPLAY RX, GPIO16 RX ← DISPLAY TX. DISPLAY wird separat
-über den vorhandenen 12→5-V-Wandler versorgt; kein zusätzlicher UART-Isolator.
-Protokoll und UART-Implementierung fehlen weiterhin.
+## Verbindliche physische HALMET↔DISPLAY-Schnittstelle – 25.10.2026
+
+- Boardabstand ca. 1 m; direkte bidirektionale 3,3-V-TTL-UART-Verbindung.
+- Kein RS-485 im aktuellen Aufbau, keine zusätzliche galvanische Trennung.
+  RS-485 nur als Fallback bei realen EMV-/Störproblemen.
+- HALMET GPIO17 / TX → DISPLAY UART RX / GPIO44.
+- HALMET GPIO16 / RX ← DISPLAY UART TX / GPIO43.
+- HALMET GND ↔ DISPLAY GND; TX/RX gekreuzt, gemeinsame Signalmasse.
+- Keine 3,3-V- oder 5-V-Versorgung zwischen den Boards; HALMET versorgt
+  DISPLAY nicht. DISPLAY besitzt eine eigene Versorgung über den vorhandenen
+  12-V→5-V-Wandler; HALMET besitzt eine eigene Versorgung.
+  UART-Signalpegel ausschließlich 3,3 V.
+- UART: 115200 Baud, 8 Datenbits, keine Parität, 1 Stoppbit (8N1),
+  kein Hardware-Flow-Control.
+
+Der konkrete Nachrichten-/Framevertrag wird als nächster gemeinsamer
+Schnittstellenvertrag separat definiert. Protokoll und UART-Implementierung
+fehlen weiterhin. Der gemeinsame Vertrag steht in
+[`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md).
 
 **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.**
