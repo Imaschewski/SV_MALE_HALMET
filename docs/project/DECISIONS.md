@@ -10,39 +10,51 @@
   NMEA-2000-Sendefunktionen wird geprüft, ob andere Geräte bereits
   autoritative Werte senden.
 - Gemeinsame Schnittstellenentscheidungen werden kontrolliert in
-  `DISPLAY_INTERFACE.md` übernommen; Quellcode wird nicht automatisch
+  [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md) als einzigen führenden
+  Modbus-Schnittstellenvertrag übernommen; DISPLAY verweist auf dieselbe Datei,
+  ohne zweite Registertabelle. Quellcode wird nicht automatisch
   synchronisiert oder zwischen den Projekten kopiert.
 - Vorhandene HALMET-/SensESP-Funktionen werden bevorzugt, sofern sie die
   Anforderungen erfüllen.
-- Physischer HALMET↔DISPLAY-Vertrag vom 25.10.2026:
-  ca. 1 m, direkte bidirektionale 3,3-V-TTL-UART-Verbindung,
-  115200 Baud / 8N1, kein Hardware-Flow-Control.
-  HALMET GPIO17 / TX → DISPLAY UART RX / GPIO44,
-  HALMET GPIO16 / RX ← DISPLAY UART TX / GPIO43,
-  HALMET GND ↔ DISPLAY GND; TX/RX gekreuzt.
-  Kein RS-485 im aktuellen Aufbau, keine zusätzliche galvanische Trennung;
-  RS-485 nur Fallback bei realen EMV-/Störproblemen.
-  Keine 3,3-V- oder 5-V-Versorgung zwischen den Boards; HALMET versorgt
-  DISPLAY nicht. Beide haben eigene Versorgung, DISPLAY über den vorhandenen
-  12-V→5-V-Wandler. UART-Signalpegel ausschließlich 3,3 V.
-- Sensoren + NMEA 2000 → HALMET → UART → DISPLAY;
-  DISPLAY → UART → HALMET für Alarmquittierungsanforderungen,
+- HALMET↔DISPLAY-Transportentscheidung vom 25.10.2026:
+  Modbus RTU über 2-Draht-RS-485, DISPLAY Master/Client, HALMET Slave/Server 1,
+  19200 Baud, 8 Datenbits, gerade Parität, 1 Stoppbit (8E1).
+  Keine Broadcast-Befehle, keine eigene Frame-/CRC-/ACK-Struktur; nur
+  Modbus-Standardfunktionen und eine gepflegte Modbus-Bibliothek.
+- Bestätigt: Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
+  automatische hardwareseitige Richtung, schaltbare 120-Ohm-Terminierung.
+- HALMET: externer 3,3-V-RS-485-Transceiver erforderlich.
+  TX GPIO17 / RX GPIO16 / DE/RE GPIO32 sind nicht freigegebener
+  Implementierungsentwurf; vollständige Boardbelegung und Hardware prüfen.
+- Die direkte TTL-Verbindung, DISPLAY GPIO43/GPIO44 und 115200/8N1 sind
+  ausdrücklich überholt; RS-485 ist kein bloßer Fallback mehr.
+  Getrennte Versorgung bleibt: keine 3,3-V-/5-V-Versorgungsleitung zwischen
+  den Boards, HALMET versorgt DISPLAY nicht.
+- Sensoren + NMEA 2000 → HALMET → Modbus RTU / RS-485 → DISPLAY;
+  DISPLAY → Modbus RTU / RS-485 → HALMET für Alarmquittierungsanforderungen,
   Kalibrierbefehle und Kalibrierwerte, später weitere ausdrücklich definierte
-  Steuerbefehle. NMEA 2000 bleibt am HALMET; keine zusätzliche direkte
-  NMEA-2000-Verbindung zum DISPLAY.
+  Steuerbefehle. NMEA 2000 bleibt am HALMET; nur normalisierte Daten für
+  Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
   Vollständiger Vertrag: [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md).
 
-## Noch offen
+## Noch offen / DRAFT
 
-- Konkreter HALMET↔DISPLAY-Nachrichten-/Framevertrag als nächster separat zu
-  definierender gemeinsamer Schnittstellenvertrag; Nachrichtenformen und
-  Übertragungsverhalten oberhalb der festgelegten UART-Parameter.
+- Registermap ausschließlich im führenden Vertrag:
+  **STATUS: DRAFT – NICHT IMPLEMENTIERUNGSVERBINDLICH**.
+- Endgültige Bedeutung von 0x0000–0x0003, Sequenz-Lebenszyklus und Überlauf,
+  Neustartverhalten beider Geräte, Datenalter/Validitätskodierung,
+  Pollingintervalle/Timeouts und vollständige Messdatenregister.
+- Verhalten der DISPLAY-Alarmanzeige bei Kommunikationsausfall.
+- Endgültige Freigabe der HALMET-TX/RX-/DE-RE-Pins.
 - Übertragenes Datenmodell einschließlich Zeitbezug und Quellenkennzeichnung.
 - Sensor- und I/O-Auswahl, elektrische Signalaufbereitung und konkrete
-  SV-Malé-Pinbelegung außerhalb der festgelegten HALMET↔DISPLAY-Verbindung.
+  SV-Malé-Pinbelegung; HALMET-Schnittstellenpins sind ebenfalls noch Entwurf.
 - Konkrete Sensorik für Druck, Außentemperatur und Luftfeuchtigkeit.
 
 Diese offenen Punkte werden nicht durch Annahmen oder Beispielwerte ersetzt.
+Ohne echtes HALMET-Alarmbackend darf ALARM_ACK ausschließlich REJECTED liefern;
+keine erfolgreiche Quittierung simulieren. Die Dokumentationskonsolidierung
+ändert keine Firmware, Bibliothek oder Fachlogik und ist keine Hardwarefreigabe.
 
 ## Software-Meilenstein 18.10.2026
 
@@ -62,9 +74,9 @@ Diese offenen Punkte werden nicht durch Annahmen oder Beispielwerte ersetzt.
   Roll/Pitch/Yaw; Heave nur bei tatsächlichem Empfang. Erste gültige Quelle
   je Gruppe bis Neustart fest; keine automatische Quellenumschaltung,
   keine konkurrierenden Motion-Sender, keine Seegangsberechnung.
-- Die damalige physische DISPLAY-Festlegung ist durch den verbindlichen
-  Vertrag vom 25.10.2026 oben präzisiert. Weiterhin keine Implementierung
-  oder Nachrichten-/Framefestlegung.
+- Die damalige physische DISPLAY-Festlegung ist durch Modbus RTU / RS-485
+  oben ersetzt. Uncommittierte Implementierung ist Entwurf, keine Freigabe;
+  eigene Nachrichten-/Frameformate sind nicht vorgesehen.
 - **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.** Reale Sensoren,
   Kalibrierwerte, N2K/Precision-9, Alarmhardware/Buzzer/Taster und UART
   bleiben ungeprüft; Sea-State/Wellenberechnung bleibt unimplementiert.

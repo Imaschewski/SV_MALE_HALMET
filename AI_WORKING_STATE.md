@@ -15,27 +15,31 @@
 
 ## Verbindlicher HALMET↔DISPLAY-Vertrag – 25.10.2026
 
-- Boardabstand ca. 1 m; direkte bidirektionale 3,3-V-TTL-UART-Verbindung.
-  Kein RS-485 im aktuellen Aufbau und keine zusätzliche galvanische Trennung.
-  RS-485 ist nur Fallback bei realen EMV-/Störproblemen.
-- HALMET GPIO17 / TX → DISPLAY UART RX / GPIO44.
-- HALMET GPIO16 / RX ← DISPLAY UART TX / GPIO43.
-- HALMET GND ↔ DISPLAY GND: TX/RX gekreuzt, gemeinsame Signalmasse.
-- Keine 3,3-V- oder 5-V-Versorgung zwischen den Boards. HALMET versorgt
-  DISPLAY nicht. DISPLAY besitzt eine eigene Versorgung über den vorhandenen
-  12-V→5-V-Wandler; HALMET besitzt eine eigene Versorgung.
-  UART-Signalpegel ausschließlich 3,3 V.
-- UART: 115200 Baud, 8 Datenbits, keine Parität, 1 Stoppbit (8N1),
-  kein Hardware-Flow-Control.
-- Datenweg: Sensoren + NMEA 2000 → HALMET → UART → DISPLAY.
-  Rückrichtung: DISPLAY → UART → HALMET, insbesondere für
-  Alarmquittierungsanforderungen, Kalibrierbefehle und Kalibrierwerte;
-  später weitere ausdrücklich definierte Steuerbefehle.
-- NMEA 2000 bleibt am HALMET; DISPLAY erhält keine zusätzliche direkte
-  NMEA-2000-Verbindung.
-- Der konkrete Nachrichten-/Framevertrag wird als nächster gemeinsamer
-  Schnittstellenvertrag separat definiert. Die physische Festlegung ist
-  verbindlich, UART-Anbindung und Hardwareverifikation stehen weiterhin aus.
+- Einzige führende Source of Truth:
+  [docs/project/DISPLAY_INTERFACE.md](docs/project/DISPLAY_INTERFACE.md).
+  Keine parallel gepflegten Registerdefinitionen im DISPLAY.
+- Modbus RTU über 2-Draht-RS-485; DISPLAY = Master/Client,
+  HALMET = Slave/Server, Adresse 1; 19200 Baud, 8 Datenbits, gerade Parität,
+  1 Stoppbit (8E1). Keine Broadcast-Befehle.
+- Keine eigene Frame-, CRC- oder ACK-Struktur. Nur Modbus-Standardfunktionen
+  und eine gepflegte Modbus-Bibliothek verwenden.
+- Bestätigt: integrierter Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
+  hardwareseitig automatische Richtung, schaltbare 120-Ohm-Terminierung.
+- HALMET benötigt einen externen 3,3-V-RS-485-Transceiver. TX GPIO17,
+  RX GPIO16 und DE/RE GPIO32 sind nur Implementierungsentwurf, nicht gegen
+  die vollständige Boardbelegung oder auf Hardware freigegeben.
+- Frühere direkte TTL-Verbindung, DISPLAY GPIO43/GPIO44, 115200/8N1 und
+  RS-485 nur als Fallback sind ausdrücklich überholt.
+- Beide Boards behalten ihre eigene Versorgung; HALMET versorgt DISPLAY nicht.
+  Keine 3,3-V- oder 5-V-Versorgungsleitung zwischen den Boards.
+- NMEA 2000 bleibt am HALMET. DISPLAY erhält nur normalisierte Daten für
+  Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
+- Registermap im führenden Vertrag:
+  **STATUS: DRAFT – NICHT IMPLEMENTIERUNGSVERBINDLICH**.
+  Ohne echtes HALMET-Alarmbackend darf ALARM_ACK nur REJECTED liefern,
+  niemals simulierten Erfolg.
+- Uncommittierter Modbus-Entwurf vorhanden; diese Konsolidierung ändert nur
+  Dokumentation, keine Firmware. Kein Build/Test und keine Hardwareabnahme.
 
 ## Verbindliche Arbeitsregeln
 
@@ -68,8 +72,9 @@
   Prozentwert. Ohne reale gültige Werte bleibt der Versand inaktiv.
 - Normalisierter N2K-Empfang für Position, UTC/Offset, Wind, Außenumwelt und
   Motion; erste gültige Quelle je Datengruppe bis Neustart gebunden.
-- UART war elektrisch vorgesehen; die verbindliche Präzisierung vom
-  25.10.2026 steht oben. Noch kein Protokoll und keine UART-Anbindung.
+- Historisch war UART elektrisch vorgesehen; maßgeblich ist jetzt Modbus
+  RTU / RS-485 wie oben. Der uncommittierte Entwurf ist kein freigegebener
+  Registervertrag und keine hardwareverifizierte Verbindung.
 - Keine automatische Quellenumschaltung und keine Sea-State-/Wellenberechnung.
 
 **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.** Gezielte
