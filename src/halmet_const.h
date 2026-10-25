@@ -22,6 +22,12 @@ const int kDigitalInputPin2 = GPIO_NUM_25;
 const int kDigitalInputPin3 = GPIO_NUM_27;
 const int kDigitalInputPin4 = GPIO_NUM_26;
 
+// External 3.3 V RS-485 transceiver: DI, RO and tied DE + /RE.
+const gpio_num_t kDisplayTxPin = GPIO_NUM_17;
+const gpio_num_t kDisplayRxPin = GPIO_NUM_16;
+const gpio_num_t kDisplayDeRePin = GPIO_NUM_32;
+const uint8_t kDisplayModbusAddress = 1;
+const uint32_t kDisplayModbusBaud = 19200;
 
 
 

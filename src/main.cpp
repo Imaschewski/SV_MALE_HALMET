@@ -58,6 +58,7 @@
 #include "halmet_digital.h"
 #include "halmet_display.h"
 #include "halmet_serial.h"
+#include "display_modbus.h"
 #include "sensesp/net/http_server.h"
 #include "sensesp/net/networking.h"
 
@@ -459,6 +460,10 @@ void setup() {
     main_loop_stack_status->set(
         static_cast<int>(uxTaskGetStackHighWaterMark(nullptr)));
   });
+
+  if (!halmet::start_display_modbus()) {
+    ESP_LOGE("HALMET", "DISPLAY interface unavailable; local processing continues");
+  }
 
   // To avoid garbage collecting all shared pointers created in setup(),
   // loop from here.
