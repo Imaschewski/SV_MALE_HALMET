@@ -9,3 +9,19 @@ in the development cycle.
 
 More information about PlatformIO Unit Testing:
 - https://docs.platformio.org/page/plus/unit-testing.html
+
+HALMET V2 software checks:
+  pio test -e native
+  pio run -e halmet_espidf
+
+On Windows, prepend C:\Tools\w64devkit\bin to PATH for native tests.
+The pure TrueWindGust helper in src\display_modbus_backend.h accepts genuine
+sample timestamps and can be tested without Arduino or ADS1115 hardware.
+PGN 130306 is ingested after each receiver update, independently of register
+snapshot publication. Tests cover dense real PGN input, clipped three-second
+integration, one-second gaps, source errors and same-ms endpoint replacement.
+Callbacks read published snapshots; working-copy command execution and NVS
+transactions never hold the server mutex. Configuration records use lossless
+MessagePack, with exact readback and rejection of incomplete/oversized records.
+Firmware compilation does not verify RS485, ADC errors/conversion timing,
+real tank calibration, or NMEA 2000 sources; those require hardware acceptance.

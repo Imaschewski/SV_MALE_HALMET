@@ -22,10 +22,17 @@
   Keine Broadcast-Befehle, keine eigene Frame-/CRC-/ACK-Struktur; nur
   Modbus-Standardfunktionen und eine gepflegte Modbus-Bibliothek.
 - Bestätigt: Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
-  automatische hardwareseitige Richtung, schaltbare 120-Ohm-Terminierung.
-- HALMET: externer 3,3-V-RS-485-Transceiver erforderlich.
-  TX GPIO17 / RX GPIO16 / DE/RE GPIO32 sind nicht freigegebener
-  Implementierungsentwurf; vollständige Boardbelegung und Hardware prüfen.
+  automatische hardwareseitige Richtung, J7 Pin 1 A / Pin 2 B,
+  ausschließlich A/B; RS485-120-Ohm-Terminierung EIN.
+- HALMET Revision 1.0.1: J201 Pin 5 GPIO17 TX → Waveshare RXD,
+  J201 Pin 7 GPIO16 RX ← Waveshare TXD, J201 Pin 1 3V3 → VCC,
+  J201 Pin 3 GND → TTL-GND. Festgelegt: Waveshare TTL TO RS485 (C),
+  galvanisch isoliert, Half-Duplex, automatische Richtungsumschaltung.
+  GPIO32 entfällt, keine externe DE/RE-Leitung.
+- Modul A+ → DISPLAY A, B- → DISPLAY B; keine dritte Signalader.
+  PE → DISPLAY-Signal-GND ist überholt. PE niemals mit HALMET-TTL-GND
+  verbinden; separate Herstellerklärung blockiert Firmware nicht.
+  Beide Busenden 120 Ohm EIN, keine weiteren RS485-Abschlusswiderstände.
 - Die direkte TTL-Verbindung, DISPLAY GPIO43/GPIO44 und 115200/8N1 sind
   ausdrücklich überholt; RS-485 ist kein bloßer Fallback mehr.
   Getrennte Versorgung bleibt: keine 3,3-V-/5-V-Versorgungsleitung zwischen
@@ -36,27 +43,86 @@
   Steuerbefehle. NMEA 2000 bleibt am HALMET; nur normalisierte Daten für
   Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
   Vollständiger Vertrag: [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md).
+- SV-Malé: DFRobot DFR0913 als gemeinsame 4-Kanal-Optokopplerplatine für
+  potentialfreie Kontakte; bevorzugte Bezugsquelle TME. Kanal 1 Rauchmelder →
+  GPIO34, Kanal 2 Bilge → GPIO35, Kanal 3 Alarm-Quittiertaster → GPIO39,
+  Kanal 4 Reserve. Herstellerdiagramm bestätigt Common-Anode-Eingang
+  (Signal-VCC an +12 V, Kontakt schaltet den Kanaleingang gegen 12-V-Minus),
+  3,3-V-Ausgangsversorgung und PNP-Ausgang aktiv HIGH. Je ein externer
+  10-kOhm-Pull-down zwischen GPIO34/35/39 und HALMET-GND ist verbindlich, damit
+  die Eingänge bei inaktivem oder hochohmigem Ausgang LOW bleiben.
 
-## Noch offen / DRAFT
+## Gesamtvertrag 07.11.2026 – FINAL / IMPLEMENTIERUNGSVERBINDLICH
 
-- Registermap ausschließlich im führenden Vertrag:
-  **STATUS: DRAFT – NICHT IMPLEMENTIERUNGSVERBINDLICH**.
-- Endgültige Bedeutung von 0x0000–0x0003, Sequenz-Lebenszyklus und Überlauf,
-  Neustartverhalten beider Geräte, Datenalter/Validitätskodierung,
-  Pollingintervalle/Timeouts und vollständige Messdatenregister.
-- Verhalten der DISPLAY-Alarmanzeige bei Kommunikationsausfall.
-- Endgültige Freigabe der HALMET-TX/RX-/DE-RE-Pins.
-- Übertragenes Datenmodell einschließlich Zeitbezug und Quellenkennzeichnung.
-- Sensor- und I/O-Auswahl, elektrische Signalaufbereitung und konkrete
-  SV-Malé-Pinbelegung; HALMET-Schnittstellenpins sind ebenfalls noch Entwurf.
-- Konkrete Sensorik für Druck, Außentemperatur und Luftfeuchtigkeit.
+- Einziger Registervertrag weiterhin [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md),
+  Version 2.0. Keine zweite Registertabelle in diesem Dokument oder DISPLAY.
+- Final: Metadaten/N2K-Aktivität, Position/SOG, UTC/Offset, RPM/Motorlauf,
+  Stunden/Abgastemperatur, Diesel/Frischwasser einschließlich Kapazität,
+  Alarmsnapshot/ACK, Wind/Böe, Außenumwelt, Tiefe, Diagnose, Seegang/Roll
+  und RPM-/Stunden-/Tankkalibrierkommunikation.
+- Bestehende Adressen bleiben erhalten; Seegang/Roll 0x00A0–0x00AD
+  einschließlich Skalierung, Qualität, Trend, Status, Alter und Vorzeichen
+  unverändert. Diagnose-Uptime 0x0093–0x0094 bleibt uint32 Sekunden
+  seit Modbus-Zustandsinitialisierung, High/Low, modulo 2^32.
+- 0-basierte Adressen, High-Byte zuerst, 32 Bit High-Word zuerst,
+  signed Zweierkomplement; uint64 wortweise höchstwertig zuerst.
+  Physikalische Ganzzahlen explizit skaliert; native float32 nur für
+  RPM-Faktor/Tank-Rohwerte. Never-valid-Muster und Quellenalter im Vertrag.
+- Q: VALID/INVALID/UNAVAILABLE/STALE. Zahlenwerte allein sind kein
+  Qualitätsnachweis; erfolgreiche Modbus-Antwort repariert keine Sensorqualität.
+- FAST 500 ms, MEDIUM 1 s, SLOW 5 s. Der gesamte Seegangs-/Rollblock
+  ist wegen Roll FAST; Transporttest/Offline-Probe 1 s.
+  Assistenten 500 ms nur bei Bedarf, ausstehendes Resultat 100 ms.
+- Antwortdeadline 250 ms, höchstens ein Retry nach 50 ms bei transienten
+  Fehlern. Drei gescheiterte Polls pro Block → LINK_STALE; ein vollständiger
+  Erfolg hebt nur dessen Stale auf. Drei transportweite Fehler ohne gültige
+  Antwort/Exception → LINK_DOWN, Offline-Probe statt normalem Pollplan.
+  Wiederverbindung verlangt neue Versions-/Bootprüfung und Block-Recovery.
+- Bei Linkverlust/ungültigem Alarmstatus zuletzt bekannte aktive Alarme
+  erhalten und als nicht aktuell kennzeichnen. Keine Nullmasken-Entwarnung,
+  keine lokale Quittierung; nur frischer VALIDer HALMET-Snapshot ersetzt sie.
+- FC03 liest Holding Registers, FC04 Input Registers. FC16 genau neun
+  Register ab 0x1000: bestehende Sequenz/Code/Argument-Adressen plus
+  Boot-ID, Sitzung und erwartete Alarmgeneration. Alte Vierregisterzugriffe
+  sind inkompatibel; dies wird mit Major-Version 2 sichtbar gemacht.
+- Persistente eindeutige Boot-ID, monotone Client-Sitzungen, Sequenzen
+  1–65535 ohne Wrap; identischer letzter Befehl wird nicht erneut ausgeführt,
+  geänderte/alte Schlüssel werden abgelehnt. Terminales Ergebnis vollständig
+  zuordnen; FC16-Echo ist nur Annahme. Neustart hebt keine unklare
+  persistierende Aktion nachträglich als erfolgreich aus.
+- ALARM_ACK ohne echtes Backend/Unterstützung REJECTED, fachliche
+  Alarmargumentprüfung erst danach. Aktueller VALIDer Snapshot und gleiche
+  Alarmgeneration erforderlich; resultierende Teilmaske ausdrücklich melden.
+- RPM-Faktor/Referenz und Motorstunden setzen benutzen HALMET-Fachlogik/
+  Persistenz. Diesel und Wasser: BEGIN, echtes neues Sample für nächsten
+  Punkt, letzten Punkt wiederholen, Gesamtsatz COMMIT, ABORT. Ziele
+  C/C-40/C-80/0, C > 80, vier endliche streng monotone Rohpunkte.
+  HALMET-CurveInterpolator wiederverwenden, keine zweite DISPLAY-Kurve.
+- Keine Fake-Rohwerte, kein DISPLAY-Rohpunkt-Upload. Fehlende reale Provider
+  liefern UNAVAILABLE beziehungsweise explizite Ablehnung.
+- Numerischer Öldruck/Motortemperatur werden nicht erfunden: der aktuelle
+  DISPLAY-Bedarf ist OIL/ENGINE_TEMP-Alarmstatus. Heave, Wetterdiagnosen
+  und ungenutzte Modellfelder werden nicht zusätzlich übertragen.
+
+## Externe Hardwarefragen – DRAFT / BLOCKIERT
+
+- PE offen lassen oder separat erden: Herstellerklärung, nicht firmwareblockierend.
+- Reale W-/D2-/D3-/D4-Pegel/Polaritäten und Last-/Alarmhardware prüfen.
+- VOTRONIC-Unterlage, Dieselgeber-Widerstand und reale vier Rohpunkte prüfen.
+- Tatsächliche N2K-Wind-/Tiefen-/Umweltquellen und numerischen
+  Abgastemperaturprovider bestätigen. Ohne Quelle keine gültige Messung.
 
 Diese offenen Punkte werden nicht durch Annahmen oder Beispielwerte ersetzt.
 Ohne echtes HALMET-Alarmbackend darf ALARM_ACK ausschließlich REJECTED liefern;
 keine erfolgreiche Quittierung simulieren. Die Dokumentationskonsolidierung
-ändert keine Firmware, Bibliothek oder Fachlogik und ist keine Hardwarefreigabe.
+ändert keine Firmware, Bibliothek oder Fachlogik und ist keine Hardwareabnahme.
+Die Register-/Softwaredefinitionen sind final; ihre Implementierung steht aus.
 
-## Software-Meilenstein 18.10.2026
+## Historischer Software-Meilenstein 18.10.2026
+
+Die folgenden Angaben dokumentieren den damaligen Softwarestand.
+Für Schnittstellenfreigaben und Seegang gilt der aktuelle Gesamtvertrag;
+historische Aussagen „keine Seegangsberechnung“ sind keine aktuelle Entscheidung.
 
 - `Measurement<T>` mit VALID/INVALID/UNAVAILABLE/STALE und monotonem Datenalter;
   echte Nullwerte gültig, fehlende Werte nicht durch Null ersetzen.

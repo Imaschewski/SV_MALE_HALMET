@@ -25,6 +25,7 @@
 
 #include "n2k_senders.h"
 #include "n2k_receiver.h"
+#include "sea_state.h"
 #include "n2k_tank_sender.h"
 #include "diesel_tank.h"
 #include "freshwater_tank.h"
@@ -59,6 +60,7 @@
 #include "halmet_display.h"
 #include "halmet_serial.h"
 #include "display_modbus.h"
+#include "display_modbus_backend.h"
 #include "sensesp/net/http_server.h"
 #include "sensesp/net/networking.h"
 
@@ -80,6 +82,9 @@ std::shared_ptr<SystemStatusLed> system_status_led;
 #ifdef ENABLE_NMEA2000_OUTPUT
 CountingNMEA2000* nmea2000;
 halmet::N2kReceiver n2k_receiver;
+halmet::SeaStateCalculator sea_state;
+static_assert(halmet::N2kReceiver::kMotionTimeoutMs ==
+              halmet::SeaStateParameters::kInputTimeoutMs);
 std::shared_ptr<halmet::DieselTank> diesel_tank;
 std::shared_ptr<halmet::FreshwaterTank> freshwater_tank;
 elapsedMillis n2k_time_since_rx = 0;
@@ -230,13 +235,23 @@ void setup() {
   nmea2000->SetMsgHandler([](const tN2kMsg& msg) {
     n2k_rx_counter.set(n2k_rx_counter.get() + 1);
     n2k_time_since_rx = 0;
-    n2k_receiver.receive(msg, esp_timer_get_time() / 1000ULL);
+    const uint64_t now_ms = esp_timer_get_time() / 1000ULL;
+    n2k_receiver.receive(msg, now_ms);
+    halmet::display_modbus_backend().n2k_message(now_ms);
+    if (msg.PGN == 127252 &&
+        sea_state.update(n2k_receiver.heave_m, now_ms) ==
+            halmet::SeaStateInputResult::INVALID) {
+      ESP_LOGW("Sea state", "Invalid heave input; rebuilding wave estimates");
+    }
   });
 
   nmea2000->Open();
 
   // No need to parse the messages at every single loop iteration; 1 ms will do
   event_loop()->onRepeat(1, []() { nmea2000->ParseMessages(); });
+  event_loop()->onRepeat(100, []() {
+    sea_state.tick(esp_timer_get_time() / 1000ULL);
+  });
 
   // NMEA 2000 message counters on the status page. TX is tallied by
   // CountingNMEA2000 on each accepted SendMsg; RX by the handler above.
@@ -265,7 +280,10 @@ void setup() {
   // Connect the tank senders.
   // EDIT: To enable more tanks, uncomment the lines below.
   auto tank_a1_volume = ConnectTankSender(ads1115, 0, "Fuel", "fuel.main", 3000,
-                                          enable_signalk_output);
+      enable_signalk_output,
+      [ads_initialized](const halmet::Measurement<float>& raw) {
+        halmet::display_modbus_backend().analog(3, raw, ads_initialized);
+      }, i2c, ads_initialized);
   // auto tank_a2_volume = ConnectTankSender(ads1115, 1, "A2");
   // auto tank_a3_volume = ConnectTankSender(ads1115, 2, "A3");
   // auto tank_a4_volume = ConnectTankSender(ads1115, 3, "A4");
@@ -296,7 +314,11 @@ void setup() {
   }
 
   // Read the voltage level of analog input A2
-  auto a2_voltage = new ADS1115VoltageInput(ads1115, 1, "/Voltage A2");
+  auto a2_voltage = new ADS1115VoltageInput(
+      ads1115, 1, "/Voltage A2", 500, 1.0f,
+      [ads_initialized](const halmet::Measurement<float>& raw) {
+        halmet::display_modbus_backend().analog(4, raw, ads_initialized);
+      }, i2c, ads_initialized);
 
   ConfigItem(a2_voltage)
       ->set_title("Analog Voltage A2")
@@ -461,9 +483,20 @@ void setup() {
         static_cast<int>(uxTaskGetStackHighWaterMark(nullptr)));
   });
 
+#ifdef ENABLE_NMEA2000_OUTPUT
+  halmet::display_modbus_backend().bind(tacho_d1_frequency, diesel_tank.get(),
+      freshwater_tank.get(), &n2k_receiver, &sea_state);
+#else
+  halmet::display_modbus_backend().bind(tacho_d1_frequency, nullptr, nullptr,
+                                      nullptr, nullptr);
+#endif
+  const halmet::Measurement<float> initial_analog{2000};
+  halmet::display_modbus_backend().analog(3, initial_analog, ads_initialized);
+  halmet::display_modbus_backend().analog(4, initial_analog, ads_initialized);
   if (!halmet::start_display_modbus()) {
     ESP_LOGE("HALMET", "DISPLAY interface unavailable; local processing continues");
   }
+  event_loop()->onRepeat(50, []() { halmet::update_display_modbus(); });
 
   // To avoid garbage collecting all shared pointers created in setup(),
   // loop from here.

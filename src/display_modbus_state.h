@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace halmet {
 namespace modbus {
@@ -15,11 +16,36 @@ constexpr uint32_t join_words(uint16_t high, uint16_t low) {
 }
 constexpr uint32_t kSupportedAlarms = 0x1f;
 constexpr uint16_t kCommandStart = 0x1000;
-constexpr size_t kCommandWords = 4;
+constexpr size_t kCommandWords = 9;
+constexpr uint32_t kNever32 = 0xffffffff;
+constexpr uint32_t kNeverFloat = 0x7fc00000;
+
+struct RegisterBlock {
+  uint16_t address;
+  uint16_t count;
+};
+inline constexpr std::array<RegisterBlock, 16> kInputBlocks{{
+    {0x0000, 12}, {0x0010, 11}, {0x0020, 11}, {0x0030, 9},
+    {0x0040, 9}, {0x0050, 15}, {0x0060, 15}, {0x0070, 11},
+    {0x0080, 16}, {0x0090, 5}, {0x00a0, 14}, {0x00b0, 12},
+    {0x00c0, 5}, {0x0100, 14}, {0x0200, 28}, {0x0230, 12}}};
+
+enum class Quality : uint16_t { Valid = 0, Invalid = 1, Unavailable = 2, Stale = 3 };
+enum class Exception : uint8_t {
+  None = 0, IllegalFunction = 1, IllegalAddress = 2,
+  IllegalValue = 3, Failure = 4, Busy = 6
+};
+enum class Phase : uint16_t { Idle = 0, Running = 1, Terminal = 2 };
+enum class TankStage : uint16_t {
+  Idle = 0, Collecting = 1, Ready = 2, Committing = 3,
+  Committed = 4, Error = 5, Aborted = 6
+};
 
 enum class CommandResult : uint16_t {
   Idle = 0, Ok = 1, InvalidCommand = 2, InvalidArgument = 3,
-  NotActive = 4, Rejected = 5, InternalError = 6
+  NotActive = 4, Rejected = 5, InternalError = 6, InvalidState = 7,
+  DataUnavailable = 8, DataStale = 9, InvalidMeasurement = 10,
+  CalibrationInvalid = 11, PersistenceError = 12, Conflict = 13
 };
 enum class CommunicationState : uint16_t {
   Initializing = 0, Ready = 1, Degraded = 2, Fault = 3
@@ -32,141 +58,112 @@ struct AlarmSnapshot {
   uint16_t generation = 0;
   bool horn = false;
   bool ack_supported = false;
+  bool present = false;
+  Quality quality = Quality::Unavailable;
+  uint32_t age = kNever32;
 };
 
-class AlarmBackend {
+struct RawTank {
+  bool present = false;
+  uint16_t unit = 0;
+  float value = 0;
+  Quality quality = Quality::Unavailable;
+  std::optional<uint64_t> last_valid_ms;
+};
+
+struct Outcome {
+  CommandResult result;
+  uint16_t detail = 0;
+  uint32_t value = 0;
+};
+
+class RegisterImage {
  public:
-  virtual ~AlarmBackend() = default;
-  virtual AlarmSnapshot snapshot() const = 0;
-  virtual CommandResult acknowledge(uint32_t mask) = 0;
+  RegisterImage();
+  bool read(uint16_t address, size_t count, uint16_t* output) const;
+  void word(uint16_t address, uint16_t value);
+  void u32(uint16_t address, uint32_t value);
+  void u64(uint16_t address, uint64_t value);
+  void scalar(uint16_t address, unsigned width, bool is_signed,
+              std::optional<double> value, double scale, Quality quality,
+              uint16_t quality_address, uint16_t age_address, uint32_t age);
+  void floating(uint16_t address, std::optional<float> value, Quality quality,
+                uint16_t quality_address, uint16_t age_address, uint32_t age);
+ private:
+  static std::optional<size_t> index(uint16_t address);
+  std::array<uint16_t, 199> words_{};
+};
+
+uint32_t float_bits(float value);
+float bits_float(uint32_t value);
+uint32_t source_age(uint64_t now_ms, std::optional<uint64_t> last_valid_ms);
+
+class CommandBackend {
+ public:
+  virtual ~CommandBackend() = default;
+  virtual AlarmSnapshot alarms(uint64_t now_ms) const = 0;
+  virtual Outcome acknowledge(uint32_t mask, uint16_t generation,
+                              uint64_t now_ms) = 0;
+  virtual Outcome rpm_command(uint16_t code, uint32_t argument,
+                              uint64_t now_ms) = 0;
+  virtual RawTank raw_tank(uint16_t target, uint64_t now_ms) const = 0;
+  virtual uint32_t tank_revision(uint16_t target) const = 0;
+  virtual uint16_t tank_flags(uint16_t target) const = 0;
+  virtual Outcome commit_tank(uint16_t target, uint32_t capacity,
+                              const std::array<float, 4>& points,
+                              uint32_t expected_revision, uint64_t now_ms) = 0;
 };
 
 class DisplayModbusState {
  public:
-  explicit DisplayModbusState(AlarmBackend* backend = nullptr)
-      : backend_(backend) {}
-
-  void ready(uint64_t now_seconds) {
-    initialized_at_ = now_seconds;
-    initialized_ = true;
-    communication_ = backend_ ? CommunicationState::Ready
-                             : CommunicationState::Degraded;
-  }
+  explicit DisplayModbusState(CommandBackend* backend = nullptr) : backend_(backend) {}
+  void ready(uint64_t now_ms, uint32_t boot_id);
   void fault() { communication_ = CommunicationState::Fault; }
-
+  void publish(const RegisterImage& image) { image_ = image; }
   bool read_inputs(uint16_t address, size_t count, uint16_t* output,
-                   uint64_t now_seconds) const {
-    if (!valid_input_range(address, count)) {
-      return false;
-    }
-    const auto alarm = backend_ ? backend_->snapshot() : AlarmSnapshot{};
-    const uint32_t uptime = initialized_
-        ? static_cast<uint32_t>(now_seconds - initialized_at_) : 0;
-    for (size_t i = 0; i < count; ++i) {
-      const auto reg = static_cast<uint16_t>(address + i);
-      switch (reg) {
-        case 0x0000: case 0x0001: output[i] = 1; break;
-        case 0x0002:
-          output[i] = (initialized_ ? 0x0001 : 0) |
-                      (backend_ ? 0x0008 : 0) |
-                      (initialized_ && communication_ != CommunicationState::Fault
-                           ? 0x0010 : 0) |
-                      (communication_ == CommunicationState::Fault ? 0x8000 : 0);
-          break;
-        case 0x0003: output[i] = 0; break;
-        case 0x0070: output[i] = high_word(alarm.active); break;
-        case 0x0071: output[i] = low_word(alarm.active); break;
-        case 0x0072: output[i] = high_word(alarm.acknowledged); break;
-        case 0x0073: output[i] = low_word(alarm.acknowledged); break;
-        case 0x0074: output[i] = alarm.generation; break;
-        case 0x0075:
-          output[i] = (backend_ ? 1 : 0) | (alarm.active ? 2 : 0) |
-                      ((alarm.active & ~alarm.acknowledged) ? 4 : 0) |
-                      (alarm.horn ? 8 : 0) | (alarm.ack_supported ? 16 : 0);
-          break;
-        case 0x0090: output[i] = completed_sequence_; break;
-        case 0x0091: output[i] = static_cast<uint16_t>(result_); break;
-        case 0x0092: output[i] = static_cast<uint16_t>(communication_); break;
-        case 0x0093: output[i] = high_word(uptime); break;
-        case 0x0094: output[i] = low_word(uptime); break;
-      }
-    }
-    return true;
-  }
-
-  bool read_holding(uint16_t address, size_t count, uint16_t* output) const {
-    if (count == 0 || address < kCommandStart ||
-        uint32_t{address} + count > kCommandStart + kCommandWords) {
-      return false;
-    }
-    for (size_t i = 0; i < count; ++i) {
-      output[i] = command_[address - kCommandStart + i];
-    }
-    return true;
-  }
-
-  bool write_command(uint16_t address, size_t count, const uint16_t* words) {
-    if (address != kCommandStart || count != kCommandWords) {
-      return false;
-    }
-    for (size_t i = 0; i < kCommandWords; ++i) {
-      command_[i] = words[i];
-    }
-    const uint16_t sequence = words[0];
-    auto& cached = results_[sequence];
-    if (cached != 0) {
-      result_ = static_cast<CommandResult>(cached - 1);
-    } else {
-      result_ = execute(words[1], join_words(words[2], words[3]));
-      cached = static_cast<uint8_t>(result_) + 1;
-    }
-    completed_sequence_ = sequence;
-    return true;
-  }
+                   uint64_t now_ms) const;
+  bool read_holding(uint16_t address, size_t count, uint16_t* output) const;
+  Exception write_command(uint16_t address, size_t count,
+                          const uint16_t* words, uint64_t now_ms);
+  void tick(uint64_t now_ms);
+  Phase phase() const { return phase_; }
+  CommandResult result() const { return outcome_.result; }
 
  private:
-  static bool valid_input_range(uint16_t address, size_t count) {
-    const uint32_t end = uint32_t{address} + count;
-    return count > 0 && ((address <= 0x0003 && end <= 0x0004) ||
-           (address >= 0x0070 && end <= 0x0076) ||
-           (address >= 0x0090 && end <= 0x0095));
-  }
-
-  CommandResult execute(uint16_t code, uint32_t mask) {
-    if (code == 0) {
-      return mask == 0 ? CommandResult::Idle : CommandResult::InvalidArgument;
-    }
-    if (code != 1) {
-      return CommandResult::InvalidCommand;
-    }
-    if (mask == 0 || (mask & ~kSupportedAlarms)) {
-      return CommandResult::InvalidArgument;
-    }
-    if (!backend_) {
-      return CommandResult::Rejected;
-    }
-    const auto alarm = backend_->snapshot();
-    if (!alarm.ack_supported) {
-      return CommandResult::Rejected;
-    }
-    if ((mask & alarm.active) == 0) {
-      return CommandResult::NotActive;
-    }
-    const uint32_t eligible = mask & alarm.active & alarm.quittable;
-    if (eligible == 0) {
-      return CommandResult::Rejected;
-    }
-    return backend_->acknowledge(eligible);
-  }
-
-  AlarmBackend* backend_;
-  // One cached result per uint16 sequence prevents even delayed replay in a boot.
-  std::array<uint8_t, 65536> results_{};
+  struct Staging {
+    uint16_t target = 0;
+    TankStage stage = TankStage::Idle;
+    uint32_t id = 0;
+    uint32_t owner = 0;
+    uint32_t capacity = kNever32;
+    uint32_t base_revision = 0;
+    uint16_t unit = 0;
+    uint16_t count = 0;
+    std::array<float, 4> points{};
+    CommandResult result = CommandResult::Idle;
+  };
+  static bool valid_points(const std::array<float, 4>& points);
+  void finish(Outcome outcome);
+  void tank_command(uint16_t code, uint32_t argument, uint64_t now_ms);
+  void capture(uint64_t now_ms);
+  void overlays(RegisterImage& image, uint64_t now_ms) const;
+  CommandBackend* backend_;
+  RegisterImage image_;
   std::array<uint16_t, kCommandWords> command_{};
-  uint16_t completed_sequence_ = 0;
-  CommandResult result_ = CommandResult::Idle;
+  Phase phase_ = Phase::Idle;
+  Outcome outcome_{CommandResult::Idle};
+  uint16_t last_terminal_sequence_ = 0;
+  CommandResult last_terminal_result_ = CommandResult::Idle;
+  Staging staging_;
+  uint32_t boot_id_ = 0;
+  uint32_t session_ = 0;
+  uint32_t last_session_ = 0;
+  uint32_t next_sequence_ = 1;
+  uint32_t next_calibration_ = 1;
+  bool capture_pending_ = false;
   CommunicationState communication_ = CommunicationState::Initializing;
   uint64_t initialized_at_ = 0;
+  uint64_t accepted_at_ = 0;
   bool initialized_ = false;
 };
 

@@ -1,5 +1,8 @@
 #include "halmet_analog.h"
 
+#include <cmath>
+#include "esp_timer.h"
+#include "halmet_const.h"
 #include "sensesp/sensors/sensor.h"
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/system/valueproducer.h"
@@ -8,6 +11,98 @@
 #include "sensesp/ui/config_item.h"
 
 namespace halmet {
+
+namespace {
+bool read_register(TwoWire* wire, uint8_t reg, uint16_t& value) {
+  wire->beginTransmission(sensesp::kADS1115Address);
+  wire->write(reg);
+  if (wire->endTransmission(false) != 0 ||
+      wire->requestFrom(static_cast<uint8_t>(sensesp::kADS1115Address),
+                        static_cast<uint8_t>(2)) != 2 ||
+      wire->available() != 2) return false;
+  value = (uint16_t{static_cast<uint8_t>(wire->read())} << 8) |
+          static_cast<uint8_t>(wire->read());
+  return true;
+}
+bool write_register(TwoWire* wire, uint8_t reg, uint16_t value) {
+  wire->beginTransmission(sensesp::kADS1115Address);
+  wire->write(reg);
+  wire->write(static_cast<uint8_t>(value >> 8));
+  wire->write(static_cast<uint8_t>(value));
+  return wire->endTransmission() == 0;
+}
+}  // namespace
+
+bool ReadCheckedADS1115(Adafruit_ADS1115* ads, TwoWire* wire,
+                       int channel, int16_t& result) {
+  if (!ads || !wire || channel < 0 || channel > 3) return false;
+  const auto old_timeout = wire->getTimeOut();
+  wire->setTimeOut(10);
+  const auto restore = [wire, old_timeout](bool ok) {
+    wire->setTimeOut(old_timeout);
+    return ok;
+  };
+  ads->startADCReading(MUX_BY_CHANNEL[channel], false);
+  uint16_t config;
+  const uint16_t expected = MUX_BY_CHANNEL[channel] | ads->getGain() |
+      ads->getDataRate() | ADS1X15_REG_CONFIG_MODE_SINGLE;
+  const uint16_t mask = ADS1X15_REG_CONFIG_MUX_MASK |
+      ADS1X15_REG_CONFIG_PGA_MASK | ADS1X15_REG_CONFIG_RATE_MASK |
+      ADS1X15_REG_CONFIG_MODE_MASK;
+  if (!read_register(wire, ADS1X15_REG_POINTER_CONFIG, config) ||
+      (config & mask) != expected) return restore(false);
+  const uint64_t initial_started = esp_timer_get_time() / 1000ULL;
+  while (!(config & ADS1X15_REG_CONFIG_OS_MASK)) {
+    if (esp_timer_get_time() / 1000ULL - initial_started >= 200)
+      return restore(false);
+    delay(1);
+    if (!read_register(wire, ADS1X15_REG_POINTER_CONFIG, config) ||
+        (config & mask) != expected) return restore(false);
+  }
+  // The driver's writes return void. An acknowledged re-trigger and a full
+  // conversion interval prevent accepting a previous conversion (including 0).
+  if (!write_register(wire, ADS1X15_REG_POINTER_CONFIG,
+                      config | ADS1X15_REG_CONFIG_OS_SINGLE)) return restore(false);
+  constexpr uint16_t rates[] = {8, 16, 32, 64, 128, 250, 475, 860};
+  const uint64_t started = esp_timer_get_time() / 1000ULL;
+  const uint64_t minimum_ms = (1000 + rates[(ads->getDataRate() >> 5) & 7] - 1) /
+      rates[(ads->getDataRate() >> 5) & 7];
+  while (esp_timer_get_time() / 1000ULL - started < 200) {
+    if (!read_register(wire, ADS1X15_REG_POINTER_CONFIG, config) ||
+        (config & mask) != expected) return restore(false);
+    if ((config & ADS1X15_REG_CONFIG_OS_MASK) &&
+        esp_timer_get_time() / 1000ULL - started >= minimum_ms) {
+      uint16_t bits;
+      if (!read_register(wire, ADS1X15_REG_POINTER_CONVERT, bits))
+        return restore(false);
+      result = static_cast<int16_t>(bits);
+      return restore(result >= 0 && result < INT16_MAX);
+    }
+    delay(1);
+  }
+  return restore(false);
+}
+
+void ADS1115VoltageInput::update() {
+  int16_t adc_output;
+  if (!initialized_) {
+    measurement_.mark_unavailable();
+  } else if (!ReadCheckedADS1115(ads1115_, wire_, channel_, adc_output)) {
+    measurement_.mark_invalid();
+    ESP_LOGW("Analog", "ADS1115 channel %d read/conversion failed", channel_);
+  } else {
+    const float volts = kVoltageDividerScale * ads1115_->computeVolts(adc_output);
+    if (std::isfinite(volts) && std::isfinite(calibration_factor_ * volts)) {
+      measurement_.update(volts, esp_timer_get_time() / 1000ULL);
+    } else {
+      measurement_.mark_invalid();
+    }
+  }
+  if (raw_sample_) raw_sample_(measurement_);
+  if (measurement_.quality(esp_timer_get_time() / 1000ULL) ==
+      MeasurementQuality::VALID)
+    emit(calibration_factor_ * *measurement_.value());
+}
 
 // HALMET constant measurement current (A)
 const float kMeasurementCurrent = 0.01;
@@ -18,17 +113,27 @@ const float kTankDefaultSize = 120. / 1000;
 sensesp::FloatProducer* ConnectTankSender(Adafruit_ADS1115* ads1115,
                                           int channel, const String& name,
                                           const String& sk_id, int sort_order,
-                                          bool enable_signalk_output) {
+                                          bool enable_signalk_output,
+                                          AnalogSampleCallback raw_sample,
+                                          TwoWire* wire, bool initialized) {
   const uint ads_read_delay = 500;  // ms
 
   // Configure the sender resistance sensor
 
-  auto sender_resistance =
-      new sensesp::RepeatSensor<float>(ads_read_delay, [ads1115, channel]() {
-        int16_t adc_output = ads1115->readADC_SingleEnded(channel);
-        float adc_output_volts = ads1115->computeVolts(adc_output);
-        return kVoltageDividerScale * adc_output_volts / kMeasurementCurrent;
-      });
+  auto sender_resistance = new ADS1115VoltageInput(
+      ads1115, channel, "", ads_read_delay, 1.0f / kMeasurementCurrent,
+      [raw_sample](const Measurement<float>& volts) {
+        if (!raw_sample) return;
+        auto ohms = volts;
+        if (volts.value())
+          ohms.update(*volts.value() / kMeasurementCurrent,
+                      *volts.last_valid_update_ms());
+        if (volts.quality(esp_timer_get_time() / 1000ULL) ==
+            MeasurementQuality::INVALID) ohms.mark_invalid();
+        if (volts.quality(esp_timer_get_time() / 1000ULL) ==
+            MeasurementQuality::UNAVAILABLE) ohms.mark_unavailable();
+        raw_sample(ohms);
+      }, wire, initialized);
 
   if (enable_signalk_output) {
     char resistance_sk_config_path[80];

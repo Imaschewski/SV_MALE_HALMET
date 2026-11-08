@@ -13,7 +13,7 @@
   nicht zwischen ihnen kopiert. Gemeinsame Schnittstellenentscheidungen werden
   nachvollziehbar in `docs/project/DISPLAY_INTERFACE.md` festgehalten.
 
-## Verbindlicher HALMET↔DISPLAY-Vertrag – 25.10.2026
+## Verbindlicher HALMET↔DISPLAY-Gesamtvertrag – 07.11.2026
 
 - Einzige führende Source of Truth:
   [docs/project/DISPLAY_INTERFACE.md](docs/project/DISPLAY_INTERFACE.md).
@@ -24,22 +24,129 @@
 - Keine eigene Frame-, CRC- oder ACK-Struktur. Nur Modbus-Standardfunktionen
   und eine gepflegte Modbus-Bibliothek verwenden.
 - Bestätigt: integrierter Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
-  hardwareseitig automatische Richtung, schaltbare 120-Ohm-Terminierung.
-- HALMET benötigt einen externen 3,3-V-RS-485-Transceiver. TX GPIO17,
-  RX GPIO16 und DE/RE GPIO32 sind nur Implementierungsentwurf, nicht gegen
-  die vollständige Boardbelegung oder auf Hardware freigegeben.
+  hardwareseitig automatische Richtung, J7 Pin 1 A / Pin 2 B, nur A/B,
+  RS485-120-Ohm-Terminierung EIN.
+- Ausgewählt und bestellt: Waveshare TTL TO RS485 (C), galvanisch isolierter
+  Half-Duplex-Konverter mit automatischer Richtungsumschaltung.
+  HALMET Hardware Revision 1.0.1: J201 Pin 5 / GPIO17 TX → Modul RXD,
+  J201 Pin 7 / GPIO16 RX ← Modul TXD; J201 Pin 1 / 3V3 → VCC,
+  J201 Pin 3 / GND → TTL-GND. TX/RX sind gegenüber dem alten Plan gekreuzt.
+  Busseite: A+ → DISPLAY J7 Pin 1 A, B- → DISPLAY J7 Pin 2 B, keine dritte
+  Signalleitung. PE → DISPLAY-Signal-GND ist überholt.
+  Beide Busenden 120 Ohm EIN, keine weiteren RS485-Abschlüsse.
+  GPIO32 entfällt; keine externe DE/RE-Leitung.
+- PE separat als Hardware-TODO: Herstellerklärung, ob offen lassen oder
+  separat erden. PE NICHT mit HALMET TTL-GND verbinden. Dieses TODO
+  blockiert Firmwaredefinition/-implementierung nicht.
 - Frühere direkte TTL-Verbindung, DISPLAY GPIO43/GPIO44, 115200/8N1 und
   RS-485 nur als Fallback sind ausdrücklich überholt.
 - Beide Boards behalten ihre eigene Versorgung; HALMET versorgt DISPLAY nicht.
   Keine 3,3-V- oder 5-V-Versorgungsleitung zwischen den Boards.
 - NMEA 2000 bleibt am HALMET. DISPLAY erhält nur normalisierte Daten für
   Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
-- Registermap im führenden Vertrag:
-  **STATUS: DRAFT – NICHT IMPLEMENTIERUNGSVERBINDLICH**.
-  Ohne echtes HALMET-Alarmbackend darf ALARM_ACK nur REJECTED liefern,
-  niemals simulierten Erfolg.
-- Uncommittierter Modbus-Entwurf vorhanden; diese Konsolidierung ändert nur
-  Dokumentation, keine Firmware. Kein Build/Test und keine Hardwareabnahme.
+- Führender Vertrag Version 2.0:
+  **FINAL / IMPLEMENTIERUNGSVERBINDLICH** für den gesamten belegten Bedarf:
+  Metadaten/N2K, Position/SOG, UTC/Offset, RPM/Motorlauf, Stunden/Abgas,
+  Tanks/Kapazitäten, Alarme/ACK, Wind/Böe, Außenumwelt, Tiefe, Diagnose,
+  Seegang/Roll und Kalibrierkommunikation. Keine zweite Registermap hier.
+- Seegang/Roll 0x00A0–0x00AD mit bestehender Kodierung unverändert;
+  Uptime 0x0093–0x0094 bleibt uint32 Sekunden, High/Low, modulo 2^32,
+  keine UTC und kein Sensoralter. Alle Qualitäts-/Altersregeln im Vertrag.
+- FC03/FC04/FC16, 0-basierte Adressen, High-Byte/High-Word zuerst,
+  Zweierkomplement und explizite Einheiten. HALMET-Qualitätscodes
+  semantisch zuordnen, keine Blindcasts und keine impliziten gültigen Nullen.
+- FAST 500 ms, MEDIUM 1 s, SLOW 5 s. Seegang/Roll als vollständiger
+  FAST-Block; Transporttest/Offline-Probe 1 s. Assistenten nur bei Bedarf.
+  Antwortdeadline 250 ms, ein Retry nach 50 ms bei transientem Fehler.
+  Drei Fehler pro Block → LINK_STALE; ein vollständiger Erfolg heilt nur
+  diesen Link. Drei transportweite Fehler → LINK_DOWN und Offline-Probe.
+  Messwertqualität bleibt unabhängig von erfolgreicher Kommunikation.
+- Version-2-Befehlsblock erweitert die bestehenden ersten vier Register
+  auf neun Wörter ab 0x1000 (Boot/Sitzung/Alarmgeneration). Kein alter
+  Vierregister-Client. Persistente Bootkennung, eindeutige Sitzungen und
+  Sequenzordnung verhindern stille Doppelaktionen; FC16 bestätigt nur
+  Annahme, das passende terminale Resultat bestätigt fachliche Wirkung.
+- Ohne echtes Alarmbackend ALARM_ACK REJECTED, niemals simulierten Erfolg.
+  Alarmgeneration schützt vor Quittierung einer neuen Episode.
+  Bei Linkausfall bleiben zuletzt bekannte aktive Alarme sichtbar und
+  als nicht aktuell gekennzeichnet; keine automatische Nullmasken-Entwarnung.
+- RPM-Faktor/Referenz und Motorstunden bleiben HALMET-autoritative
+  Persistenz. Tankassistent nimmt vier echte neue HALMET-Rohsamples auf,
+  C/C-40/C-80/0, C > 80, streng monoton; Gesamtsatz speichern/prüfen,
+  alten Satz bis Erfolg erhalten. Bestehenden CurveInterpolator verwenden.
+  Keine Fake-Rohwerte und keine zweite Kurve/Kalibrierautorität im DISPLAY.
+- Bereits vorhandener Modbus-WIP ist noch nicht Version-2-kompatibel:
+  GPIO32-/DE-RE-, Vierregister-, Sequenzcache- und Resultatlogik anpassen;
+  neue Register und reale Provider anbinden. DISPLAY-Code ist in diesem
+  Schritt unverändert. Lokaler RPM-Faktor, Motorstunden und feste
+  Tankkapazität sind später durch HALMET-Readback zu ersetzen; Alarmcache
+  und FAST-Empfang benötigen gezielte Adapter-/UI-Anbindung.
+- Diese Iteration ändert ausschließlich DISPLAY_INTERFACE.md, DECISIONS.md
+  und dieses Projektgedächtnis; keine Firmware, kein Verdrahtungsplan,
+  kein Build/Test, Commit oder Push. Freigabe ist keine Hardwareabnahme.
+
+## Aktueller Softwarestand gegenüber dem Gesamtvertrag
+
+- Software-Freeze V2.0 vom 2026-11-08: Modbus-Server, reale Provider,
+  Befehls-/Kalibrierpfade und verlustfreie NVS-Persistenz implementiert.
+  Ältere Aussagen zum inkompatiblen WIP oder zur reinen Dokumentationsiteration
+  sind für diesen aktuellen Softwarestand überholt.
+- HALMET: 60/60 native Tests bestanden; `halmet_espidf` Build SUCCESS.
+  DISPLAY: 38/38 Modbus-Tests und 15/15 Regressionstests bestanden;
+  REALDATA `waveshare_7b` und `waveshare_7b_simulation` Build SUCCESS.
+  Projektübergreifender V2.0-Vertragsabgleich bestanden.
+- Ausgangsanker: HALMET `4a91dd8`; DISPLAY `0647158` bleibt der
+  hardwarebestätigte UI-/Backlight-Anker mit TESTDATEN, nicht für REALDATA.
+- V2.0 ist softwarevalidiert, noch NICHT hardwarebestätigt.
+  Reale RS485-End-to-End-Abnahme einschließlich Ausfall/Wiederkehr,
+  Neustart, Sensorwerten und Kalibrier-/Persistenzverhalten steht aus.
+- Fehlende reale Quellen bleiben UNAVAILABLE: SOG, Tiefe, numerische
+  Abgastemperatur, vollständiger Alarmbackend und fehlende Windreferenzen.
+  Kein simuliertes erfolgreiches ALARM_ACK ohne echten Alarmbackend.
+- Hardware-TODOs bleiben offen, insbesondere PE-Herstellerklärung,
+  Sensorpegel/Polarität, reale Tankgeber und N2K-Quellen.
+  PE NICHT mit HALMET TTL-GND verbinden; keine neue Hardwarefreigabe.
+
+## Verbindlicher SV-Malé-Hardwarestand
+
+Diese Zuordnungen sind verbindlicher Planungsstand, keine Hardwareabnahme.
+
+- D1 Drehzahl: Lichtmaschine W → D1, Motormasse → D1-; Leitungssicherung nahe
+  Lichtmaschine. OFFEN: W-Pegel/Frequenz, Sicherungswert und LP-Jumper am Boot.
+- D2 Öldruck: Schalter-Signalleitung → D2, D2- → Motorblock-Masse; original
+  Volvo-Warnlampe bleibt parallel. Der einpolige Schalter schaltet gegen
+  Motorblock-Masse. OFFEN: D2-Pegel messen und Jumper danach festlegen.
+- D3 Motortemperatur-Alarm: Schalter-Signalleitung → D3, D3- →
+  Motorblock-Masse. OFFEN: Pull-up/Pull-down-Jumper per Pegelmessung am Boot.
+- D4 Abgastemperatur: Schaltkontakt → galvanisch getrennter D4. OFFEN:
+  Kontaktanschlüsse, Massebezug, Schaltzustand und möglicher Leckstrom prüfen.
+- Potentialfreie Kontakte: DFRobot DFR0913, 4 Kanäle, 12-V-Eingang und
+  3,3-V-Ausgang. CH1 Rauchmelder → GPIO34, CH2 Bilge → GPIO35,
+  CH3 Alarm-Quittiertaster → GPIO39, CH4 Reserve. PNP-Ausgänge aktiv HIGH;
+  je 10 kOhm zwischen GPIO34/35/39 und HALMET-GND hält den Eingang bei
+  inaktivem/hochohmigem Ausgang LOW. Frühere Einzelbeschaltungen mit
+  1-kOhm-Serie, 10-kOhm-Pull-ups und 100-nF-Kondensatoren sind überholt.
+- Diesel: 150 l, zweipoliger massefreier Widerstandsgeber zwischen A1 und A1-,
+  CCS EIN mit interner 10-mA-Konstantstromquelle. OFFEN: tatsächlichen
+  Geberwiderstand bis maximal ca. 300 Ohm bestätigen und kalibrieren.
+- Frischwasser: 150 l, VOTRONIC-Geber direkt an A2; weiß → abgesicherte 12 V,
+  braun → A2-, grün → A2; CCS AUS. Angegebene Elektrodendaten: weiß 7–32 V,
+  braun Versorgung-Minus, grün analog 0–2,2 V, 4–7 mA, Dauerbetrieb;
+  VOTRONIC-Anzeige nicht erforderlich. OFFEN: Farbbelegung und Signalspannung
+  für das konkrete Modell anhand der offiziellen Unterlage verifizieren.
+- Umgebung: Adafruit BME280, Product ID 2652, Temperatur/Feuchte/Luftdruck;
+  VIN → 3V3, GND → HALMET I2C GND, SDA → GPIO21, SCL → GPIO22 am vorhandenen
+  I2C-Bus.
+- NMEA 2000 bleibt am vorhandenen HALMET-Bus; kein eigenes N2K-Kabel zum
+  DISPLAY. OFFEN: tatsächliche Bus-Topologie und Terminierung prüfen; keine
+  zusätzlichen Abschlusswiderstände ohne diese Prüfung.
+- Ausgänge: YYNMOS-4, gemeinsame 4-Kanal-MOSFET-Ausgangsplatine mit
+  Optokoppler-Trennung und Schraubklemmen. CH1 GPIO13 → 12-V-
+  Tasterbeleuchtung; CH2 GPIO14 → 12-V-Buzzer (max. 50 mA); CH3/CH4 Reserve.
+  Statische EIN/AUS-Ansteuerung, kein PWM. Einzelne MOSFETs und separate
+  Treibermodule sind überholt. OFFEN: konkrete Beleuchtung/Strom,
+  Sicherungswerte sowie Klemmen- und Lastverdrahtung anhand der gelieferten
+  YYNMOS-4-Ausführung.
 
 ## Verbindliche Arbeitsregeln
 
@@ -59,7 +166,11 @@
   jeweils konkret beauftragten Scopes. Keine ungefragten Features,
   Refactorings oder Architekturänderungen.
 
-## Software-Meilenstein 18.10.2026
+## Historischer Software-Meilenstein 18.10.2026
+
+Die folgenden Angaben sind der damalige Stand. Aktuelle Schnittstellen-/
+Hardwareplanungsentscheidungen und Seegang stehen oben beziehungsweise
+im führenden Gesamtvertrag; historische Negativaussagen haben keinen Vorrang.
 
 - `Measurement<T>` unterscheidet VALID, INVALID, UNAVAILABLE und STALE mit
   monotonem Datenalter. Initiale Zahlen sind keine gültigen Messungen.
@@ -81,6 +192,7 @@
 Compile-Prüfungen und der schnelle Build waren erfolgreich; Laufzeit-Assertions
 der Paket-/Integrationstests wurden nicht ausgeführt. Der vollständige
 `pio run -e halmet_espidf`-Build war am 18.10.2026 erfolgreich.
-Reale Klemme W, Tankgeber/Kalibrierwerte, N2K-Quellen/Precision-9, Alarmhardware,
-Buzzer, beleuchteter Quittiertaster und DISPLAY-UART sind noch nicht verifiziert.
+Die dokumentierten Hardwarezuordnungen sind nicht physisch verifiziert.
+Reale Klemme W, Tankgeber/Kalibrierwerte, N2K-Quellen/Precision-9,
+Alarm-/Treiberverdrahtung, Lasten und RS-485-Verbindung bleiben ungeprüft.
 Details und offene Arbeiten stehen in `docs/project/CURRENT_STATE.md`.
