@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include "halmet_bme280.h"
 #include "display_modbus_state.h"
 #include "measurement.h"
 
@@ -14,6 +15,18 @@ class N2kReceiver;
 class SeaStateCalculator;
 
 namespace modbus {
+inline void environment_register(RegisterImage& image, uint16_t address,
+                                 bool sign, double scale,
+                                 const Measurement<double>& local,
+                                 uint64_t now) {
+  image.scalar(address, 1, sign,
+      local.value() ? std::optional<double>{*local.value()} : std::nullopt,
+      scale, local.quality(now) == MeasurementQuality::VALID
+          ? Quality::Valid : Quality::Unavailable,
+      address + 1, address + 2,
+      source_age(now, local.last_valid_update_ms()));
+}
+
 struct GustSample {
   std::optional<double> value;
   Quality quality = Quality::Unavailable;
@@ -88,6 +101,9 @@ class RuntimeBackend : public CommandBackend {
             N2kReceiver* receiver, SeaStateCalculator* sea);
   void analog(uint16_t target, const Measurement<float>& raw, bool present = true);
   void n2k_message(uint64_t now_ms);
+  void bind_environment(const EnvironmentMeasurements* environment) {
+    environment_ = environment;
+  }
   RegisterImage capture(uint64_t now_ms);
   AlarmSnapshot alarms(uint64_t) const override { return {}; }
   Outcome acknowledge(uint32_t, uint16_t, uint64_t) override {
@@ -108,6 +124,7 @@ class RuntimeBackend : public CommandBackend {
   CalibratedTank* water_ = nullptr;
   N2kReceiver* receiver_ = nullptr;
   SeaStateCalculator* sea_ = nullptr;
+  const EnvironmentMeasurements* environment_ = nullptr;
   Measurement<float> diesel_raw_{2000};
   Measurement<float> water_raw_{2000};
   bool diesel_source_ = false;

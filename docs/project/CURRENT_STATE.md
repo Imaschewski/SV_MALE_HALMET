@@ -1,5 +1,58 @@
 # Aktueller Projektstand
 
+Stand: 11.11.2026 – real bestätigter RS-485-/BME280-Hardware-Meilenstein.
+
+## REAL HARDWARE VERIFIED
+
+Vom Benutzer nach erfolgreichem Flashen der aktuellen `halmet_espidf`-Firmware
+am realen Aufbau bestätigt:
+
+- Modbus RTU / RS-485 zwischen HALMET und DISPLAY funktioniert.
+  HALMET bleibt Slave Adresse 1, 19200 Baud, 8E1, TX GPIO17 / RX GPIO16.
+- DISPLAY erkennt HALMET zuverlässig: RS-485 verbunden → HALMET-Symbol grün;
+  RS-485 getrennt → HALMET-Symbol grau.
+- Der angeschlossene Adafruit BME280 wird auf I2C-Adresse `0x77` erkannt.
+  **BME280 → HALMET → Modbus RTU → RS-485 → DISPLAY: REAL HARDWARE VERIFIED**
+  für Luftdruck, Temperatur und relative Luftfeuchtigkeit.
+- Alleinige Quelle dieser drei Werte ist der lokale BME280. NMEA 2000 darf
+  den Umweltblock `0x00B0–0x00BB` weder initial befüllen noch überschreiben;
+  kein N2K-Fallback. Register, Skalierung, Qualität und Alter bleiben im
+  führenden [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md) definiert.
+- Tatsächlich getestete Verdrahtung: VIN → HALMET I2C 3V3,
+  GND → HALMET I2C GND, SDI → SDA/GPIO21, SCK → SCL/GPIO22;
+  3Vo, SDO und CS unbelegt. Versorgung 3,3 V, niemals 12 V.
+
+## Bewusst lokaler Betrieb
+
+- WLAN-Station und Access Point werden nicht gestartet.
+- Bluetooth/BLE wird nicht initialisiert.
+- Signal K, mDNS, HTTP/Web-Konfiguration und Netzwerk-OTA werden nicht gestartet;
+  keine periodischen Signal-K-Such- oder Verbindungsversuche.
+- SensESP-Minimalaufbau erhält lokalen Event-Loop und Dateisystem.
+  Modbus RTU, NMEA 2000, lokale Sensoren einschließlich BME280, analoge/digitale
+  Eingänge, GPIO-Ausgänge sowie USB/Serial-Diagnose und -Flashen bleiben erhalten.
+- NMEA 2000 bleibt grundsätzlich implementiert; dieser Meilenstein behauptet
+  keine neue reale N2K-Bus-, Tank-, RPM-, Alarm-, Kalibrier- oder Persistenzabnahme.
+
+## Software- und Flashprüfung dieses Meilensteins
+
+- 11.11.2026: `pio test -e native` – 64/64 Tests bestanden.
+- `pio run -e halmet_espidf` – SUCCESS; RAM 18.968 Byte,
+  Flash 629.772 Byte, erzeugtes Firmware-Image 630.144 Byte.
+- ELF-Prüfung bestanden: keine Initialisierer für WLAN, Bluetooth/BLE,
+  Signal K, mDNS oder HTTP; lokale Modbus-/BME280-/N2K-Einstiegspunkte erhalten.
+- `pio run -e halmet_espidf -t upload` – SUCCESS, Flash-Daten verifiziert,
+  automatischer Neustart; anschließender Hardwaretest durch Benutzer erfolgreich.
+- Die Dokumentationsfixierung ändert keine Firmwarefunktion und führt
+  keinen erneuten Flashvorgang aus.
+
+## Historische Basis 18.10./25.10.2026
+
+Die folgenden Angaben dokumentieren ausschließlich den damaligen Stand.
+Frühere Aussagen „nicht geflasht“, „keine Hardwareverifikation“, „DRAFT“ und
+offene BME280-/RS-485-Integration sind für den oben abgegrenzten Meilenstein
+überholt. Andere offene Hardwareprüfungen werden dadurch nicht freigegeben.
+
 Stand: 18.10.2026 – akzeptierter Software-Meilenstein.
 Dokumentationsnachtrag 25.10.2026: Modbus RTU / RS-485 ersetzt die direkte
 TTL-Verbindung. Vorhandener uncommittierter Modbus-Code bleibt Entwurf;
@@ -8,7 +61,7 @@ kein neuer Build-, Test- oder Hardwareprüfstand.
 **SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.**
 Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
 
-## Basis und Prüfstatus
+### Basis und Prüfstatus
 
 - Eigenständiges SV-Malé-Repository auf offiziellem
   `hatlabs/HALMET-example-firmware`, Upstream-Basis
@@ -26,7 +79,7 @@ Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
   insbesondere `espressif/mdns` 1.14.0 statt 1.12.0, keine manuelle
   Bibliotheksänderung.
 
-## Implementiert
+### Implementiert
 
 - `Measurement<T>`: VALID, INVALID, UNAVAILABLE, STALE; monotone Zeit seit
   letzter gültiger Aktualisierung, keine implizite gültige Initialnull.
@@ -64,7 +117,7 @@ Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
 - Stale-Timeouts zentral: Navigation/Wind 5 s, Umwelt/Offset 60 s, Motion 2 s.
   Noch nie empfangen = UNAVAILABLE; bekannte ungültige Daten = INVALID.
 
-## Abgrenzung und offene reale Integration
+### Abgrenzung und offene reale Integration
 
 - Reale Klemme W: Signalpegel, Eingangsaufbereitung und Kalibrierfaktor prüfen.
 - Reale Diesel-/Frischwassergeber, elektrische Eignung und reale vier
@@ -106,7 +159,7 @@ Keine reale Hardware- oder NMEA-2000-Verifikation, kein Flashen.
   Konkrete direkte Umweltsensorik und weitere elektrische I/O-Details offen.
 - DISPLAY bleibt getrennt und unverändert; HALMET bleibt autoritativ.
 
-## Historie
+### Historie
 
 `main` wurde direkt auf `upstream/main` aufgebaut. `master` und
 `legacy-local-snapshot` sichern unverändert den früheren lokalen Snapshot

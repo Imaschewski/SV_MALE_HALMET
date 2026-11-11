@@ -55,10 +55,16 @@ YYNMOS-4 CH3 / CH4 = Reserve
 OFFEN: Strom/konkrete Ausführung der Tasterbeleuchtung.
 OFFEN: Sicherungswert.
 OFFEN: Klemmenbelegung vor Anschluss mit tatsächlich geliefertem YYNMOS-4 abgleichen.
+BME280 (Adafruit, I2C-Adresse 0x77, real erkannt)
 BME280 VIN -> HALMET I2C 3V3
 BME280 GND -> HALMET I2C GND
-BME280 SDA -> HALMET I2C SDA / GPIO21
-BME280 SCL -> HALMET I2C SCL / GPIO22
+BME280 SDI -> HALMET I2C SDA / GPIO21
+BME280 SCK -> HALMET I2C SCL / GPIO22
+BME280 3Vo, SDO und CS -> unbelegt
+REAL HARDWARE VERIFIED (11.11.2026): BME280 -> HALMET -> Modbus RTU / RS-485 -> DISPLAY; Luftdruck, Temperatur und relative Luftfeuchtigkeit.
+
+Hinweis:
+Beim vorhandenen Adafruit-BME280 entspricht SDI im I2C-Betrieb SDA und SCK entspricht SCL. Versorgung erfolgt mit 3,3 V vom HALMET, nicht mit 12 V.
 
 N2K + / -         <- Standard-N2K-Kabel Rot / Schwarz
 N2K CAN-H / CAN-L <- Standard-N2K-Kabel Weiß / Blau

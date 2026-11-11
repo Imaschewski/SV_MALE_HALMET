@@ -26,7 +26,7 @@
 - Bestätigt: integrierter Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
   hardwareseitig automatische Richtung, J7 Pin 1 A / Pin 2 B, nur A/B,
   RS485-120-Ohm-Terminierung EIN.
-- Ausgewählt und bestellt: Waveshare TTL TO RS485 (C), galvanisch isolierter
+- Eingesetzt: Waveshare TTL TO RS485 (C), galvanisch isolierter
   Half-Duplex-Konverter mit automatischer Richtungsumschaltung.
   HALMET Hardware Revision 1.0.1: J201 Pin 5 / GPIO17 TX → Modul RXD,
   J201 Pin 7 / GPIO16 RX ← Modul TXD; J201 Pin 1 / 3V3 → VCC,
@@ -75,31 +75,46 @@
   C/C-40/C-80/0, C > 80, streng monoton; Gesamtsatz speichern/prüfen,
   alten Satz bis Erfolg erhalten. Bestehenden CurveInterpolator verwenden.
   Keine Fake-Rohwerte und keine zweite Kurve/Kalibrierautorität im DISPLAY.
-- Bereits vorhandener Modbus-WIP ist noch nicht Version-2-kompatibel:
-  GPIO32-/DE-RE-, Vierregister-, Sequenzcache- und Resultatlogik anpassen;
-  neue Register und reale Provider anbinden. DISPLAY-Code ist in diesem
-  Schritt unverändert. Lokaler RPM-Faktor, Motorstunden und feste
-  Tankkapazität sind später durch HALMET-Readback zu ersetzen; Alarmcache
-  und FAST-Empfang benötigen gezielte Adapter-/UI-Anbindung.
-- Diese Iteration ändert ausschließlich DISPLAY_INTERFACE.md, DECISIONS.md
-  und dieses Projektgedächtnis; keine Firmware, kein Verdrahtungsplan,
-  kein Build/Test, Commit oder Push. Freigabe ist keine Hardwareabnahme.
+- Die Vertragsfreigabe vom 07.11.2026 war ein Dokumentationsschritt ohne
+  Hardwareabnahme. Damalige Aussagen zum inkompatiblen Modbus-WIP und zur
+  noch ausstehenden Anbindung sind durch den folgenden aktuellen Software-
+  und begrenzten Hardwarestand überholt.
 
 ## Aktueller Softwarestand gegenüber dem Gesamtvertrag
 
+- Hardware-Meilenstein 11.11.2026: **REAL HARDWARE VERIFIED** für
+  BME280 → HALMET → Modbus RTU / RS-485 → DISPLAY: Luftdruck, Temperatur
+  und relative Luftfeuchtigkeit werden real angezeigt. Die aktuelle
+  `halmet_espidf`-Firmware wurde erfolgreich per USB/Serial geflasht.
+- DISPLAY erkennt den realen Linkzustand zuverlässig: RS-485 verbunden →
+  HALMET-Symbol grün; RS-485 getrennt → HALMET-Symbol grau.
+- Ausschließlich der lokale Adafruit BME280 auf I2C `0x77` speist den
+  FC04-Umweltblock `0x00B0–0x00BB`. Kein NMEA-2000-Fallback und kein
+  Überschreiben durch N2K. Ohne gültigen lokalen Messwert UNAVAILABLE;
+  letzter gültiger Wert und dessen Alter bleiben gemäß Vertrag erhalten.
+- Bewusst lokaler Betrieb mit `SensESPMinimalAppBuilder`: WLAN-STA/AP,
+  Bluetooth/BLE, Signal K, mDNS und HTTP werden nicht gestartet.
+  Keine periodische Signal-K-Suche oder Verbindungsversuche.
+  NMEA 2000, lokale Sensoren/I/O, Modbus RTU und USB/Serial bleiben erhalten.
+- Letzte Softwareprüfung 11.11.2026: 64/64 native Tests bestanden,
+  vollständiger `halmet_espidf`-Build SUCCESS. ELF-Prüfung: keine
+  Netzwerk-/Funk-Initialisierer, lokale Einstiegspunkte erhalten.
+- Diese reale Abnahme gilt nur für den genannten RS-485-/BME280-Datenweg
+  und den beschriebenen Linkindikator, nicht pauschal für alle V2.0-Funktionen.
 - Software-Freeze V2.0 vom 2026-11-08: Modbus-Server, reale Provider,
   Befehls-/Kalibrierpfade und verlustfreie NVS-Persistenz implementiert.
   Ältere Aussagen zum inkompatiblen WIP oder zur reinen Dokumentationsiteration
   sind für diesen aktuellen Softwarestand überholt.
-- HALMET: 60/60 native Tests bestanden; `halmet_espidf` Build SUCCESS.
+- Historischer Software-Freeze: HALMET 60/60 native Tests bestanden;
+  `halmet_espidf` Build SUCCESS.
   DISPLAY: 38/38 Modbus-Tests und 15/15 Regressionstests bestanden;
   REALDATA `waveshare_7b` und `waveshare_7b_simulation` Build SUCCESS.
   Projektübergreifender V2.0-Vertragsabgleich bestanden.
 - Ausgangsanker: HALMET `4a91dd8`; DISPLAY `0647158` bleibt der
   hardwarebestätigte UI-/Backlight-Anker mit TESTDATEN, nicht für REALDATA.
-- V2.0 ist softwarevalidiert, noch NICHT hardwarebestätigt.
-  Reale RS485-End-to-End-Abnahme einschließlich Ausfall/Wiederkehr,
-  Neustart, Sensorwerten und Kalibrier-/Persistenzverhalten steht aus.
+- V2.0 ist softwarevalidiert; RS-485-Linkanzeige und BME280-Umweltwerte
+  sind seit 11.11.2026 real hardwarebestätigt. Weitere Neustart-,
+  Kalibrier-/Persistenz- und Sensorprüfungen stehen weiterhin aus.
 - Fehlende reale Quellen bleiben UNAVAILABLE: SOG, Tiefe, numerische
   Abgastemperatur, vollständiger Alarmbackend und fehlende Windreferenzen.
   Kein simuliertes erfolgreiches ALARM_ACK ohne echten Alarmbackend.
@@ -109,7 +124,8 @@
 
 ## Verbindlicher SV-Malé-Hardwarestand
 
-Diese Zuordnungen sind verbindlicher Planungsstand, keine Hardwareabnahme.
+Diese Zuordnungen sind verbindlicher Planungsstand. Reale Abnahme bisher
+nur für den oben beschriebenen RS-485-/BME280-Datenweg.
 
 - D1 Drehzahl: Lichtmaschine W → D1, Motormasse → D1-; Leitungssicherung nahe
   Lichtmaschine. OFFEN: W-Pegel/Frequenz, Sicherungswert und LP-Jumper am Boot.
@@ -135,8 +151,9 @@ Diese Zuordnungen sind verbindlicher Planungsstand, keine Hardwareabnahme.
   VOTRONIC-Anzeige nicht erforderlich. OFFEN: Farbbelegung und Signalspannung
   für das konkrete Modell anhand der offiziellen Unterlage verifizieren.
 - Umgebung: Adafruit BME280, Product ID 2652, Temperatur/Feuchte/Luftdruck;
-  VIN → 3V3, GND → HALMET I2C GND, SDA → GPIO21, SCL → GPIO22 am vorhandenen
-  I2C-Bus.
+  **REAL HARDWARE VERIFIED** auf I2C `0x77`. VIN → HALMET I2C 3V3,
+  GND → HALMET I2C GND, SDI (= SDA) → GPIO21, SCK (= SCL) → GPIO22
+  am vorhandenen I2C-Bus. 3Vo, SDO und CS unbelegt; keine 12-V-Versorgung.
 - NMEA 2000 bleibt am vorhandenen HALMET-Bus; kein eigenes N2K-Kabel zum
   DISPLAY. OFFEN: tatsächliche Bus-Topologie und Terminierung prüfen; keine
   zusätzlichen Abschlusswiderstände ohne diese Prüfung.

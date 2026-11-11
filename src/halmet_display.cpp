@@ -1,8 +1,6 @@
 
 #include "halmet_display.h"
 
-#include <WiFi.h>
-
 namespace halmet {
 
 // OLED display width and height, in pixels

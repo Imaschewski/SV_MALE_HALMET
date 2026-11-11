@@ -271,9 +271,6 @@ RegisterImage RuntimeBackend::capture(uint64_t now) {
     image_.word(0x0024, static_cast<uint16_t>(utc_q));
     image_.u32(0x0025, source_age(now, utc_time));
     measured(image_, 0x0027, 1, true, receiver_->utc_offset_minutes, 1, 0x0028, 0x0029, now);
-    measured(image_, 0x00b0, 1, false, receiver_->pressure_pa, 0.1, 0x00b1, 0x00b2, now);
-    measured(image_, 0x00b4, 1, true, receiver_->outside_temperature_c, 10, 0x00b5, 0x00b6, now);
-    measured(image_, 0x00b8, 1, false, receiver_->outside_humidity_percent, 100, 0x00b9, 0x00ba, now);
     measured(image_, 0x00a7, 1, true, receiver_->roll_degrees, 10, 0x00ab, 0x00ac, now);
 
     const auto& reference = receiver_->wind_reference;
@@ -302,6 +299,12 @@ RegisterImage RuntimeBackend::capture(uint64_t now) {
     image_.scalar(0x008c, 1, false, gust.value, 100, gust.quality, 0x008d, 0x008e,
                     source_age(now, gust.last_valid_ms));
   }
+  const EnvironmentMeasurements missing_environment;
+  const auto& local = environment_ ? *environment_ : missing_environment;
+  if (environment_) capabilities |= 1u << 11;
+  environment_register(image_, 0x00b0, false, 0.1, local.pressure_pa, now);
+  environment_register(image_, 0x00b4, true, 10, local.temperature_c, now);
+  environment_register(image_, 0x00b8, false, 100, local.humidity_percent, now);
   if (sea_) {
     capabilities |= 1u << 13;
     const auto result = sea_->result(now);

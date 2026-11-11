@@ -26,6 +26,22 @@ HALMET übermitteln; es führt keine konkurrierende fachliche Sensoraufbereitung
 oder autoritative Kalibrierung aus. Spätere weitere Steuerbefehle müssen
 ausdrücklich definiert werden.
 
+## Verifizierter lokaler Umweltpfad – 11.11.2026
+
+**REAL HARDWARE VERIFIED:** Adafruit BME280 (`0x77`) → HALMET →
+Modbus RTU / RS-485 → DISPLAY für Luftdruck, Temperatur und relative
+Luftfeuchtigkeit. Ausschließlich dieser lokale Sensor speist den FC04-Umweltblock
+`0x00B0–0x00BB`; kein NMEA-2000-Fallback oder Überschreiben durch N2K.
+Ohne gültigen lokalen Messwert UNAVAILABLE; letzter gültiger Wert und
+bekanntes Alter bleiben nach dem bestehenden Vertrag erhalten.
+
+WLAN-STA/AP, Bluetooth/BLE, Signal K, mDNS und HTTP werden bewusst nicht
+gestartet. Der SensESP-Minimalaufbau erhält lokalen Event-Loop und Dateisystem;
+NMEA 2000, lokale Ein-/Ausgänge, Modbus RTU und USB/Serial bleiben erhalten.
+Die Abnahme umfasst außerdem die DISPLAY-Linkanzeige: RS-485 verbunden →
+HALMET-Symbol grün, getrennt → grau. Keine pauschale Abnahme weiterer Sensoren,
+N2K-Quellen oder Kalibrier-/Persistenzfunktionen.
+
 ## Projektwissen
 
 HALMET- und DISPLAY-Implementierungsdetails bleiben im jeweiligen Projekt.
@@ -67,9 +83,10 @@ Synchronisation und keinen Austausch kompletter Quellcodebestände.
   Modbus-Standardfunktionen und eine gepflegte Modbus-Bibliothek.
 - Bestätigt: integrierter Waveshare-7B-RS-485-Port, GPIO16 TX / GPIO15 RX,
   automatische hardwareseitige Richtung und schaltbare 120-Ohm-Terminierung.
-- HALMET benötigt einen externen 3,3-V-RS-485-Transceiver.
-  TX GPIO17 / RX GPIO16 / DE/RE GPIO32 sind nur Implementierungsentwurf.
-  Vollständige Boardbelegung und Hardwareeignung sind noch nicht freigegeben.
+- HALMET verwendet den galvanisch isolierten Waveshare TTL TO RS485 (C),
+  automatische Richtungsumschaltung: TX GPIO17 → Modul RXD,
+  RX GPIO16 ← Modul TXD. Keine externe DE/RE-Leitung; GPIO32 entfällt.
+  Die Verbindung zum DISPLAY ist für den oben genannten Meilenstein real geprüft.
 - Die direkte TTL-Verbindung mit DISPLAY GPIO43/GPIO44 und 115200/8N1 ist
   ausdrücklich überholt; RS-485 ist nicht mehr nur Fallback.
 - Getrennte Versorgung bleibt erhalten; keine 3,3-V- oder 5-V-Versorgung
@@ -78,10 +95,10 @@ Synchronisation und keinen Austausch kompletter Quellcodebestände.
   für Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
 
 Einzige führende Vertragsdatei:
-[`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md). Die Registermap dort ist
-**STATUS: DRAFT – NICHT IMPLEMENTIERUNGSVERBINDLICH**. Uncommittierter
-Modbus-Code ist ein Entwurf, keine freigegebene Verbindung. Ohne echtes
-Alarmbackend muss ALARM_ACK REJECTED liefern; kein simulierter Erfolg.
-Diese Dokumentationsänderung verändert keine Firmware oder Fachlogik.
+[`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md), Version 2.0,
+**FINAL / IMPLEMENTIERUNGSVERBINDLICH**. Implementierungs- und Abnahmestand
+stehen in [`CURRENT_STATE.md`](CURRENT_STATE.md). Ohne echtes Alarmbackend
+muss ALARM_ACK REJECTED liefern; kein simulierter Erfolg.
 
-**SOFTWARE BUILD-VERIFIZIERT != HARDWARE-VERIFIZIERT.**
+Ein erfolgreicher Build allein ist keine Hardwareabnahme. Real bestätigt ist
+der oben ausdrücklich abgegrenzte RS-485-/BME280-Datenweg.

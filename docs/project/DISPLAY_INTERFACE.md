@@ -1,6 +1,7 @@
 # HALMET↔DISPLAY: führender gemeinsamer Modbus-Schnittstellenvertrag
 
-Stand: 07.11.2026. Diese bereits vorhandene Datei ist die **einzige führende
+Stand: 07.11.2026; Hardware-/Quellennachtrag 11.11.2026.
+Diese bereits vorhandene Datei ist die **einzige führende
 Source of Truth** für die gemeinsame Schnittstelle beider eigenständiger
 Repositories. DISPLAY verweist auf genau diese Datei; keine zweite vollständige
 Registertabelle oder unabhängig gepflegte Definitionen im DISPLAY.
@@ -11,9 +12,12 @@ Firmwareimplementierung frei. Nicht aufgeführte Adressen bleiben undefiniert.
 Externe Hardwareklärungen sind am Ende ausdrücklich als DRAFT / BLOCKIERT
 abgegrenzt; sie werden nicht durch Fake-Daten ersetzt.
 
-Die Freigabe ist keine Behauptung einer vorhandenen Firmwareimplementierung,
-eines erfolgreichen Builds oder einer Hardwareabnahme. Der bestehende
-HALMET-Modbus-WIP ist noch nicht vollständig kompatibel mit diesem Vertrag.
+Die Vertragsfreigabe allein ist keine Hardwareabnahme. Seit 11.11.2026 ist
+BME280 → HALMET → Modbus RTU / RS-485 → DISPLAY für Luftdruck, Temperatur
+und relative Luftfeuchtigkeit **REAL HARDWARE VERIFIED**. Ebenso bestätigt:
+RS-485 verbunden → HALMET-Symbol grün, getrennt → grau. Dies ist keine
+pauschale Abnahme aller V2.0-Funktionen; aktueller Prüfstand:
+[`CURRENT_STATE.md`](CURRENT_STATE.md).
 
 ## Verantwortung
 
@@ -67,8 +71,7 @@ Ein fehlender RPM-Wert ist insbesondere nicht gleich 0 RPM; fehlender
 Tankfüllstand nicht gleich leerer Tank und fehlender Druckwert nicht gleich
 Normaldruck. HALMET verwendet intern bereits `Measurement<T>` mit VALID,
 INVALID, UNAVAILABLE und STALE sowie monotonem Datenalter. Die gemeinsame
-Messwertkonvention ist unten für den Seegangs-/Rollblock festgelegt; weitere
-Messdatenregister sind noch nicht definiert.
+Messwertkonvention ist unten für die definierten Messdatenregister festgelegt.
 
 ## Verbindlicher Transport – FINAL / IMPLEMENTIERUNGSVERBINDLICH
 
@@ -80,7 +83,7 @@ Messdatenregister sind noch nicht definiert.
 - Ausschließlich Modbus-Standardfunktionen und eine gepflegte Modbus-Bibliothek.
   Keine eigene Frame-, CRC-, ACK- oder Transportstruktur. Befehlsergebnisse in
   Registern sind Anwendungszustände, kein zusätzlicher ACK-Transport.
-- HALMET-WIP verwendet Espressif esp-modbus 1.0.18. Das ist eine
+- HALMET verwendet Espressif esp-modbus 1.0.18. Das ist eine
   Bestandsangabe, keine neue Bibliotheks- oder Wartbarkeitsfreigabe.
 
 Die frühere direkte TTL-UART-Verbindung, DISPLAY GPIO43/GPIO44,
@@ -618,9 +621,16 @@ FC04 / HALMET → DISPLAY / MEDIUM. FINAL / IMPLEMENTIERUNGSVERBINDLICH.
 | 0x00B9 | Feuchtequalität | uint16 | Q | Feuchte |
 | 0x00BA–0x00BB | Feuchtealter | uint32 | AGE | Feuchte |
 
-Quelle: passende HALMET-N2K-Measurements oder tatsächlich angebundener
-BME280-Provider. Luftdruck ist nicht Motoröldruck; Meerestemperatur ist
-nicht Außenlufttemperatur. Quellenwahl/Filterung bleiben HALMET-intern.
+Alleinige Quelle: tatsächlich angeschlossener lokaler Adafruit BME280 auf
+I2C-Adresse `0x77`. Kein NMEA-2000-Fallback; N2K darf diesen Registerblock weder
+initial befüllen noch später überschreiben. Fehlt der Sensor oder ist kein
+gültiger lokaler Messwert verfügbar, ist die Qualität UNAVAILABLE. Letzter
+gültiger Wert und dessen Alter bleiben gemäß den allgemeinen Wert-/AGE-Regeln
+erhalten; nie gültig bleibt Never-valid. Keine Ersatzwerte.
+
+**REAL HARDWARE VERIFIED – 11.11.2026:** Die drei realen BME280-Werte werden
+über HALMET → Modbus RTU → RS-485 → DISPLAY übertragen und dort angezeigt.
+Luftdruck ist nicht Motoröldruck; Meerestemperatur ist nicht Außenlufttemperatur.
 Wetterdiagnosen, Trends, Sonne/Mond und Historie werden nicht übertragen.
 
 ### Tiefe – 0x00C0–0x00C4
@@ -1023,12 +1033,15 @@ aber einen echten numerischen HALMET-Provider. SOG und Lokaloffset sind
 tatsächlich benötigte zusätzliche Felder. `heave_m`, `water`, Pitch/Yaw
 und `halmet_fw` ohne aktuelle Verbraucher rechtfertigen keine Register.
 
-Die vorhandene Firmware ist noch anzubinden:
+Historische Integrationsliste des Vertragsstands 07.11.2026; keine aktuelle
+Behauptung, dass alle folgenden Implementierungen noch fehlen. Der aktuelle
+Stand einschließlich real bestätigtem BME280-Pfad steht in
+[`CURRENT_STATE.md`](CURRENT_STATE.md).
 
 - RpmController und Tankobjekte referenzieren; echte ADC-Rohmeasurements
   statt der alten Signal-K-/OLED-Demorechnung anbinden.
 - Fehlende SOG-/Tiefenempfänger, passende getrennte Windreferenzen,
-  3-s-Böenprovider und BME280-/numerische Temperaturprovider auf HALMET
+  3-s-Böenprovider und numerischen Abgastemperaturprovider auf HALMET
   implementieren, soweit reale Quellen vorhanden sind. Ohne Quelle
   Capabilities korrekt und Messwerte UNAVAILABLE, keine simulierten Realdaten.
 - Echtes Alarmbackend einschließlich Qualitäts-/Episoden-/Quittierungs-

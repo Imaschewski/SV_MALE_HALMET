@@ -1,4 +1,4 @@
-// Signal K application template file.
+// HALMET local sensor, NMEA 2000 and Modbus RTU application.
 //
 // This application demonstrates core SensESP concepts in a very
 // concise manner. You can build and upload the application as is
@@ -10,10 +10,6 @@
 
 // Comment out this line to disable NMEA 2000 output.
 #define ENABLE_NMEA2000_OUTPUT
-
-// Comment out this line to disable Signal K support. At the moment, disabling
-// Signal K support also disables all WiFi functionality.
-#define ENABLE_SIGNALK
 
 #include <Adafruit_ADS1X15.h>
 #include <Adafruit_GFX.h>
@@ -30,11 +26,9 @@
 #include "diesel_tank.h"
 #include "freshwater_tank.h"
 #include "esp_timer.h"
-#include "sensesp/net/discovery.h"
 #include "sensesp/sensors/analog_input.h"
 #include "sensesp/sensors/digital_input.h"
 #include "sensesp/sensors/sensor.h"
-#include "sensesp/signalk/signalk_output.h"
 #include "sensesp/system/lambda_consumer.h"
 #include "sensesp/system/system_status_led.h"
 #include "sensesp/transforms/lambda_transform.h"
@@ -42,17 +36,7 @@
 #include "sensesp/ui/config_item.h"
 #include "sensesp/ui/status_page_item.h"
 #include "sensesp/ui/ui_controls.h"
-#ifdef ENABLE_SIGNALK
-#include "sensesp_app_builder.h"
-#define BUILDER_CLASS SensESPAppBuilder
-#else
-#include "sensesp/net/web/app_command_handler.h"
-#include "sensesp/net/web/base_command_handler.h"
-#include "sensesp/net/web/config_handler.h"
-#include "sensesp/net/web/static_file_handler.h"
 #include "sensesp_minimal_app_builder.h"
-#define BUILDER_CLASS SensESPMinimalAppBuilder
-#endif
 
 #include "halmet_analog.h"
 #include "halmet_const.h"
@@ -61,20 +45,13 @@
 #include "halmet_serial.h"
 #include "display_modbus.h"
 #include "display_modbus_backend.h"
-#include "sensesp/net/http_server.h"
-#include "sensesp/net/networking.h"
+#include "halmet_bme280.h"
 
 using namespace sensesp;
 using namespace halmet;
 
-#ifndef ENABLE_SIGNALK
-// SensESPMinimalApp creates none of these; the web UI needs them.
 std::shared_ptr<SensESPMinimalApp> sensesp_app;
-std::shared_ptr<Networking> networking;
-std::shared_ptr<MDNSDiscovery> mdns_discovery;
-std::shared_ptr<HTTPServer> http_server;
 std::shared_ptr<SystemStatusLed> system_status_led;
-#endif
 
 /////////////////////////////////////////////////////////////////////
 // Declare some global variables required for the firmware operation.
@@ -137,38 +114,27 @@ void setup() {
   /////////////////////////////////////////////////////////////////////
   // Initialize the application framework
 
-  // Construct the global SensESPApp() object
-  BUILDER_CLASS builder;
+  // Keep the local event loop and filesystem without network services.
+  SensESPMinimalAppBuilder builder;
   sensesp_app = (&builder)
-                    // EDIT: Set a custom hostname for the app.
                     ->set_hostname("halmet")
-                    // EDIT: Optionally, hard-code the WiFi and Signal K server
-                    // settings. This is normally not needed. These three calls
-                    // exist only on SensESPAppBuilder and do not compile when
-                    // ENABLE_SIGNALK is commented out (SensESPMinimalAppBuilder).
-                    //->set_wifi("My WiFi SSID", "my_wifi_password")
-                    //->set_sk_server("192.168.10.3", 80)
-                    // EDIT: Enable OTA updates with a password.
-                    //->enable_ota("my_ota_password")
                     ->get_app();
 
-#ifndef ENABLE_SIGNALK
-  // Initialize components that would normally be present in SensESPApp
-  networking = std::make_shared<Networking>("/System/WiFi Settings", "", "");
-  mdns_discovery = std::make_shared<MDNSDiscovery>();
-  http_server = std::make_shared<HTTPServer>();
-  // Nothing drives the LED here; SensESPApp is what connects it to the
-  // system status controller.
   system_status_led = std::make_shared<SystemStatusLed>(LED_BUILTIN);
-  add_static_file_handlers(http_server);
-  add_base_app_http_command_handlers(http_server);
-  add_app_http_command_handlers(http_server, networking);
-  add_config_handlers(http_server);
-#endif
+  Serial.println("HALMET: WiFi, Bluetooth/BLE, Signal K, mDNS and HTTP not started");
 
   // initialize the I2C bus
   i2c = new TwoWire(0);
   i2c->begin(kSDAPin, kSCLPin);
+
+  auto bme280 = std::make_shared<halmet::Bme280>(i2c);
+  Serial.printf("BME280 at 0x77: %s\n",
+                bme280->begin() ? "detected" : "not detected / initialization failed");
+  halmet::display_modbus_backend().bind_environment(&bme280->measurements());
+  bme280->update();
+  event_loop()->onRepeat(halmet::Bme280::kIntervalMs, [bme280]() {
+    bme280->update();
+  });
 
   // Initialize ADS1115
   auto ads1115 = new Adafruit_ADS1115();
@@ -271,11 +237,7 @@ void setup() {
   ///////////////////////////////////////////////////////////////////
   // Analog inputs
 
-#ifdef ENABLE_SIGNALK
-  bool enable_signalk_output = true;
-#else
-  bool enable_signalk_output = false;
-#endif
+  constexpr bool enable_signalk_output = false;
 
   // Connect the tank senders.
   // EDIT: To enable more tanks, uncomment the lines below.
@@ -335,16 +297,6 @@ void setup() {
   // auto a2_distance = new Linear(0.17, 0.0);
   // a2_voltage->connect_to(a2_distance);
 
-#ifdef ENABLE_SIGNALK
-  a2_voltage->connect_to(
-      new SKOutputFloat("sensors.a2.voltage", "Analog Voltage A2",
-                        new SKMetadata("V", "Analog Voltage A2")));
-  // Example of how to output the distance value to Signal K.
-  // a2_distance->connect_to(
-  //     new SKOutputFloat("sensors.a2.distance", "Analog Distance A2",
-  //                       new SKMetadata("m", "Analog Distance A2")));
-#endif
-
   ///////////////////////////////////////////////////////////////////
   // Digital alarm inputs
 
@@ -387,8 +339,6 @@ void setup() {
   // active-low (inverted).
   alarm_d3_inverted->connect_to(engine_dynamic_sender->over_temperature_);
 #endif  // ENABLE_NMEA2000_OUTPUT
-
-  // FIXME: Transmit the alarms over SK as well.
 
   ///////////////////////////////////////////////////////////////////
   // Digital tacho inputs
@@ -454,10 +404,6 @@ void setup() {
 
   // Connect the outputs to the display
   if (display_present) {
-    event_loop()->onRepeat(1000, []() {
-      PrintValue(display, 1, "IP:", WiFi.localIP().toString());
-    });
-
     // Create a poor man's "christmas tree" display for the alarms
     event_loop()->onRepeat(1000, []() {
       char state_string[5] = {};

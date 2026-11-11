@@ -591,6 +591,152 @@ void wind_angle_rounding_wraps_at_north() {
   TEST_ASSERT_TRUE(std::isnan(normalized_wind_degrees(
       std::numeric_limits<double>::infinity())));
 }
+void bme280_local_registers_and_exact_scaling() {
+  halmet::EnvironmentMeasurements local;
+  TEST_ASSERT_TRUE(local.update(-12.25, 55.125, 101325, 1000));
+  RegisterImage image;
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 2500);
+  environment_register(image, 0x00b4, true, 10, local.temperature_c, 2500);
+  environment_register(image, 0x00b8, false, 100, local.humidity_percent, 2500);
+  uint16_t words[12]{};
+  TEST_ASSERT_TRUE(image.read(0x00b0, 12, words));
+  TEST_ASSERT_EQUAL_UINT16(10133, words[0]);
+  TEST_ASSERT_EQUAL_HEX16(static_cast<uint16_t>(-123), words[4]);
+  TEST_ASSERT_EQUAL_UINT16(5513, words[8]);
+  for (unsigned base : {0u, 4u, 8u}) {
+    TEST_ASSERT_EQUAL_UINT16(0, words[base + 1]);
+    TEST_ASSERT_EQUAL_UINT32(1, join_words(words[base + 2], words[base + 3]));
+  }
+  TEST_ASSERT_TRUE(local.update(0, 0, 30000, 2500));
+  environment_register(image, 0x00b8, false, 100, local.humidity_percent, 2500);
+  TEST_ASSERT_TRUE(image.read(0x00b8, 4, words));
+  TEST_ASSERT_EQUAL_UINT16(0, words[0]);
+  TEST_ASSERT_EQUAL_UINT16(0, words[1]);
+  TEST_ASSERT_EQUAL_UINT32(0, join_words(words[2], words[3]));
+}
+void bme280_n2k_cannot_supply_or_overwrite_environment() {
+  halmet::EnvironmentMeasurements local;
+  halmet::N2kReceiver receiver;
+  tN2kMsg pressure, temperature, humidity;
+  SetN2kPressure(pressure, 1, 0, N2kps_Atmospheric, 100000);
+  SetN2kTemperature(temperature, 1, 0, N2kts_OutsideTemperature, 293.15);
+  SetN2kHumidity(humidity, 1, 0, N2khs_OutsideHumidity, 65);
+  const auto receive_n2k = [&](uint64_t now) {
+    for (auto* message : {&pressure, &temperature, &humidity}) {
+      message->Source = 22;
+      receiver.receive(*message, now);
+    }
+    for (const auto* measurement : {
+        &receiver.pressure_pa, &receiver.outside_temperature_c,
+        &receiver.outside_humidity_percent}) {
+      TEST_ASSERT_TRUE(measurement->quality(now) == halmet::MeasurementQuality::VALID);
+      TEST_ASSERT_EQUAL_UINT64(now, *measurement->last_valid_update_ms());
+    }
+  };
+  RegisterImage image;
+  uint16_t words[12]{};
+  const auto publish = [&](uint64_t now) {
+    environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, now);
+    environment_register(image, 0x00b4, true, 10, local.temperature_c, now);
+    environment_register(image, 0x00b8, false, 100, local.humidity_percent, now);
+    TEST_ASSERT_TRUE(image.read(0x00b0, 12, words));
+  };
+  receive_n2k(1000);
+  publish(1000);
+  TEST_ASSERT_EQUAL_HEX16(0xffff, words[0]);
+  TEST_ASSERT_EQUAL_HEX16(0x8000, words[4]);
+  TEST_ASSERT_EQUAL_HEX16(0xffff, words[8]);
+  for (unsigned base : {0u, 4u, 8u}) {
+    TEST_ASSERT_EQUAL_UINT16(2, words[base + 1]);
+    TEST_ASSERT_EQUAL_HEX32(kNever32, join_words(words[base + 2], words[base + 3]));
+  }
+  TEST_ASSERT_FALSE(local.update(NAN, 50, 101000, 1500));
+  receive_n2k(1500);
+  publish(1500);
+  for (unsigned base : {0u, 4u, 8u}) {
+    TEST_ASSERT_EQUAL_UINT16(2, words[base + 1]);
+    TEST_ASSERT_EQUAL_HEX32(kNever32, join_words(words[base + 2], words[base + 3]));
+  }
+  TEST_ASSERT_TRUE(local.update(25, 50, 101000, 2000));
+  publish(2500);
+  uint16_t before[12];
+  std::copy_n(words, 12, before);
+  receive_n2k(2500);
+  publish(2500);
+  TEST_ASSERT_EQUAL_UINT16_ARRAY(before, words, 12);
+  TEST_ASSERT_EQUAL_UINT16(10100, words[0]);
+  TEST_ASSERT_EQUAL_UINT16(250, words[4]);
+  TEST_ASSERT_EQUAL_UINT16(5000, words[8]);
+  for (unsigned base : {0u, 4u, 8u})
+    TEST_ASSERT_EQUAL_UINT16(0, words[base + 1]);
+
+  TEST_ASSERT_FALSE(local.update(25, NAN, 101000, 3000));
+  receive_n2k(3000);
+  publish(3000);
+  for (unsigned base : {0u, 4u, 8u}) {
+    TEST_ASSERT_EQUAL_UINT16(before[base], words[base]);
+    TEST_ASSERT_EQUAL_UINT16(2, words[base + 1]);
+    TEST_ASSERT_EQUAL_UINT32(1, join_words(words[base + 2], words[base + 3]));
+  }
+  TEST_ASSERT_TRUE(local.update(25, 50, 101000, 3500));
+  local.unavailable();
+  receive_n2k(5000);
+  publish(5000);
+  for (unsigned base : {0u, 4u, 8u}) {
+    TEST_ASSERT_EQUAL_UINT16(before[base], words[base]);
+    TEST_ASSERT_EQUAL_UINT16(2, words[base + 1]);
+    TEST_ASSERT_EQUAL_UINT32(1, join_words(words[base + 2], words[base + 3]));
+  }
+}
+void bme280_missing_failure_and_stale_local_source_are_unavailable() {
+  halmet::EnvironmentMeasurements local;
+  RegisterImage image;
+  uint16_t words[4]{};
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 1000);
+  TEST_ASSERT_TRUE(image.read(0x00b0, 4, words));
+  TEST_ASSERT_EQUAL_HEX16(0xffff, words[0]);
+  TEST_ASSERT_EQUAL_UINT16(2, words[1]);
+  TEST_ASSERT_EQUAL_HEX32(0xffffffff, join_words(words[2], words[3]));
+  TEST_ASSERT_TRUE(local.update(20, 50, 100000, 1000));
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 3999);
+  TEST_ASSERT_TRUE(image.read(0x00b0, 4, words));
+  TEST_ASSERT_EQUAL_UINT16(0, words[1]);
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 4000);
+  TEST_ASSERT_TRUE(image.read(0x00b0, 4, words));
+  TEST_ASSERT_EQUAL_UINT16(2, words[1]);
+  TEST_ASSERT_EQUAL_UINT32(3, join_words(words[2], words[3]));
+  local.unavailable();
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 5000);
+  TEST_ASSERT_TRUE(image.read(0x00b0, 4, words));
+  TEST_ASSERT_EQUAL_UINT16(2, words[1]);
+  TEST_ASSERT_EQUAL_UINT32(4, join_words(words[2], words[3]));
+  environment_register(image, 0x00b0, false, 0.1, local.pressure_pa, 62000);
+  TEST_ASSERT_TRUE(image.read(0x00b0, 4, words));
+  TEST_ASSERT_EQUAL_UINT16(2, words[1]);
+  TEST_ASSERT_EQUAL_UINT32(61, join_words(words[2], words[3]));
+}
+void bme280_invalid_samples_keep_last_valid_timestamp() {
+  for (const auto& values : {
+      std::array<double, 3>{-40.01, 50, 100000},
+      std::array<double, 3>{85.01, 50, 100000},
+      std::array<double, 3>{20, -0.01, 100000},
+      std::array<double, 3>{20, 100.01, 100000},
+      std::array<double, 3>{20, 50, 29999},
+      std::array<double, 3>{20, 50, 110001},
+      std::array<double, 3>{NAN, 50, 100000},
+      std::array<double, 3>{20, INFINITY, 100000},
+      std::array<double, 3>{20, 50, NAN}}) {
+    halmet::EnvironmentMeasurements local;
+    TEST_ASSERT_TRUE(local.update(-40, 0, 30000, 1000));
+    TEST_ASSERT_TRUE(local.update(85, 100, 110000, 2000));
+    TEST_ASSERT_FALSE(local.update(values[0], values[1], values[2], 3000));
+    for (const auto* measurement : {
+        &local.temperature_c, &local.humidity_percent, &local.pressure_pa}) {
+      TEST_ASSERT_TRUE(measurement->quality(3000) == halmet::MeasurementQuality::UNAVAILABLE);
+      TEST_ASSERT_EQUAL_UINT64(2000, *measurement->last_valid_update_ms());
+    }
+  }
+}
 }  // namespace
 
 void setUp() {
@@ -624,5 +770,9 @@ int main() {
   RUN_TEST(gust_rejects_bad_values_and_clock_order);
   RUN_TEST(gust_receives_dense_genuine_n2k_samples);
   RUN_TEST(wind_angle_rounding_wraps_at_north);
+  RUN_TEST(bme280_local_registers_and_exact_scaling);
+  RUN_TEST(bme280_n2k_cannot_supply_or_overwrite_environment);
+  RUN_TEST(bme280_missing_failure_and_stale_local_source_are_unavailable);
+  RUN_TEST(bme280_invalid_samples_keep_last_valid_timestamp);
   return UNITY_END();
 }

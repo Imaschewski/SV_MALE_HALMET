@@ -52,6 +52,23 @@
   10-kOhm-Pull-down zwischen GPIO34/35/39 und HALMET-GND ist verbindlich, damit
   die Eingänge bei inaktivem oder hochohmigem Ausgang LOW bleiben.
 
+## Hardware-Meilenstein 11.11.2026 – REAL HARDWARE VERIFIED
+
+- Die aktuelle `halmet_espidf`-Firmware wurde erfolgreich geflasht.
+  BME280 → HALMET → Modbus RTU / RS-485 → DISPLAY ist für Luftdruck,
+  Temperatur und relative Luftfeuchtigkeit real bestätigt.
+- Ausschließlich der lokale Adafruit BME280 auf I2C `0x77` speist die
+  bestehenden Umweltregister. Kein NMEA-2000-Fallback und kein
+  Überschreiben durch N2K; ohne gültigen lokalen Wert UNAVAILABLE gemäß Vertrag.
+- DISPLAY-Linkindikator real bestätigt: RS-485 verbunden → HALMET-Symbol grün,
+  getrennt → grau.
+- HALMET benötigt bewusst keine Netzwerkdienste: WLAN-STA/AP, Bluetooth/BLE,
+  Signal K, mDNS und HTTP werden nicht gestartet. Keine periodische
+  Signal-K-Suche oder Verbindungsversuche. NMEA 2000, lokale Sensoren/I/O,
+  Modbus RTU und USB/Serial bleiben erhalten.
+- Keine pauschale Hardwarefreigabe anderer Sensoren, N2K-Quellen, Kalibrierung
+  oder Persistenz. Details und Prüfanker: [`CURRENT_STATE.md`](CURRENT_STATE.md).
+
 ## Gesamtvertrag 07.11.2026 – FINAL / IMPLEMENTIERUNGSVERBINDLICH
 
 - Einziger Registervertrag weiterhin [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md),
@@ -109,14 +126,15 @@
 - PE offen lassen oder separat erden: Herstellerklärung, nicht firmwareblockierend.
 - Reale W-/D2-/D3-/D4-Pegel/Polaritäten und Last-/Alarmhardware prüfen.
 - VOTRONIC-Unterlage, Dieselgeber-Widerstand und reale vier Rohpunkte prüfen.
-- Tatsächliche N2K-Wind-/Tiefen-/Umweltquellen und numerischen
+- Tatsächliche N2K-Wind-/Tiefenquellen und numerischen
   Abgastemperaturprovider bestätigen. Ohne Quelle keine gültige Messung.
 
 Diese offenen Punkte werden nicht durch Annahmen oder Beispielwerte ersetzt.
 Ohne echtes HALMET-Alarmbackend darf ALARM_ACK ausschließlich REJECTED liefern;
 keine erfolgreiche Quittierung simulieren. Die Dokumentationskonsolidierung
 ändert keine Firmware, Bibliothek oder Fachlogik und ist keine Hardwareabnahme.
-Die Register-/Softwaredefinitionen sind final; ihre Implementierung steht aus.
+Die Register-/Softwaredefinitionen sind final; der aktuelle Implementierungs-
+und begrenzte Hardwareabnahmestand steht in [`CURRENT_STATE.md`](CURRENT_STATE.md).
 
 ## Historischer Software-Meilenstein 18.10.2026
 
