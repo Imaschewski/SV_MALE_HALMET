@@ -24,11 +24,11 @@ struct RegisterBlock {
   uint16_t address;
   uint16_t count;
 };
-inline constexpr std::array<RegisterBlock, 16> kInputBlocks{{
+inline constexpr std::array<RegisterBlock, 17> kInputBlocks{{
     {0x0000, 12}, {0x0010, 11}, {0x0020, 11}, {0x0030, 9},
     {0x0040, 9}, {0x0050, 15}, {0x0060, 15}, {0x0070, 11},
     {0x0080, 16}, {0x0090, 5}, {0x00a0, 14}, {0x00b0, 12},
-    {0x00c0, 5}, {0x0100, 14}, {0x0200, 28}, {0x0230, 12}}};
+    {0x00c0, 5}, {0x00d0, 6}, {0x0100, 14}, {0x0200, 28}, {0x0230, 12}}};
 
 enum class Quality : uint16_t { Valid = 0, Invalid = 1, Unavailable = 2, Stale = 3 };
 enum class Exception : uint8_t {
@@ -91,7 +91,7 @@ class RegisterImage {
                 uint16_t quality_address, uint16_t age_address, uint32_t age);
  private:
   static std::optional<size_t> index(uint16_t address);
-  std::array<uint16_t, 199> words_{};
+  std::array<uint16_t, 205> words_{};
 };
 
 uint32_t float_bits(float value);

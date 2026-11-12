@@ -31,6 +31,27 @@ See [CURRENT_STATE.md](docs/project/CURRENT_STATE.md) for the verified scope.
 
 ## Building and flashing
 
+### Firmware version
+
+[VERSION](VERSION) is the sole firmware version source, including the NMEA 2000
+software-version field and ESP-IDF application version. A normal PlatformIO
+build reads it without incrementing it and generates MAJOR/MINOR/PATCH, the
+full string, and this repository's seven-hex-digit Git prefix. Local changes,
+including untracked files, add `-dirty`; unavailable Git produces an explicit
+warning and `unknown`.
+
+At an explicitly accepted milestone, run from this repository:
+`python -B scripts\firmware_version.py patch`, or use `minor` / `major`.
+PATCH is a compatible fix; MINOR adds compatible functionality and resets PATCH;
+MAJOR is incompatible and resets MINOR/PATCH. Numeric components are limited to
+0–65535 by the metadata encoding. No normal build performs a bump, commit or tag.
+
+HALMET publishes its own firmware/build metadata separately from protocol and
+Boot-ID, as defined only in
+[DISPLAY_INTERFACE.md](docs/project/DISPLAY_INTERFACE.md).
+Tests: `python -B test\test_firmware_version.py` and
+`pio test -e native -f test_native_display_modbus` (native compiler on PATH).
+
 `pio run` builds the `halmet_espidf` environment, which compiles ESP-IDF from source so that `sdkconfig.defaults` takes effect. This is the verified build to flash with `pio run -e halmet_espidf -t upload` over USB/Serial. The first build downloads ESP-IDF (several hundred megabytes) and takes several minutes; later builds are incremental.
 
 The `halmet` environment (`pio run -e halmet`) uses the precompiled Arduino libraries and builds in a fraction of the time. Use it for quick compile checks only. The SV Malé application uses the local SensESP minimal builder rather than starting networking in either environment.

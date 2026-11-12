@@ -648,6 +648,44 @@ oder Kiel. Keine heimliche Offsetkorrektur. HALMET benötigt eine passende
 reale Tiefenquelle; bis dahin UNAVAILABLE. Ein Montage-/Kieloffset ist
 kein derzeit benötigter DISPLAY-Wert und wird nicht erfunden.
 
+### Optionale HALMET-Firmwaremetadaten – 0x00D0–0x00D5
+
+FC04 / HALMET → DISPLAY / SLOW (5 s), ein zusammenhängender Read mit 6 Wörtern.
+Kompatible optionale Ergänzung; bestehender FINAL-Metadatenblock
+0x0000–0x000B, reserviertes Wort 0x0003, Capability-Bits und
+Protokollversion 2.0 bleiben unverändert.
+
+| Adresse | Bedeutung | Datentyp | Kodierung |
+|---|---|---|---|
+| 0x00D0 | HALMET-Firmware MAJOR | uint16 | 0–65535 |
+| 0x00D1 | HALMET-Firmware MINOR | uint16 | 0–65535 |
+| 0x00D2 | HALMET-Firmware PATCH | uint16 | 0–65535 |
+| 0x00D3–0x00D4 | Eigener HALMET-Git-Präfix | uint32 | High/Low; erste 7 Hex-Zeichen als 28-Bit-Zahl |
+| 0x00D5 | Buildflags | uint16 | Bit 0: Git-Präfix bekannt; Bit 1: Arbeitsbaum dirty; übrige Bits null |
+
+Der Präfix wird mit führenden Nullen als genau sieben kleine Hex-Zeichen
+dargestellt, bei Bit 1 mit `-dirty`. Ohne Git sind Präfix und Flags null;
+die Buildkennung lautet `unknown`. Ein bekannter Präfix `0000000` bleibt durch
+Bit 0 von `unknown` unterscheidbar. Bit 1 ohne Bit 0 ist ungültig.
+Werte über 0x0FFFFFFF, unbekannte Flags oder ein von null verschiedener
+Präfix ohne Bit 0 sind ungültig; keine teilweise gültige Anzeige.
+
+Quelle ist ausschließlich der aktuelle HALMET-Build aus dessen eigener
+VERSION-Datei und Git-Repository. SemVer, Buildkennung, Protokollversion
+(0x0000/0x0001) und persistente BOOT_ID (0x0004/0x0005) sind unabhängig.
+Keine neue Boot-/Protokollsemantik und keine Änderung bestehender Messwerte.
+
+Ältere DISPLAY-Clients ignorieren diesen Zusatzblock. Antwortet ein älteres
+HALMET darauf mit Exception 0x02, markiert DISPLAY ausschließlich die optionale
+Firmwareinformation als nicht verfügbar; das ist kein Linkausfall und kein
+Grund, normale Reads/Befehle zu sperren. Erneute Erkennung nach Reconnect oder
+Bootwechsel. Nicht unterstützte Blöcke werden bis dahin nicht weiter abgefragt.
+Bei Linkausfall, Bootwechsel, fehlgeschlagenem Versions-/Metadatenread oder
+ungültigem Versionsblock werden keine gespeicherten HALMET-Versionen als
+aktuell ausgegeben. Ein neuer Versionsread mit gültigen aktuellen
+Protokollmetadaten stellt die Verfügbarkeit wieder her. SIMULATION darf keine
+HALMET-Firmware erfinden.
+
 ### Vollständiges Befehlsresultat – 0x0100–0x010D
 
 FC04 / HALMET → DISPLAY / bedarfsweise 100 ms.
@@ -959,7 +997,7 @@ Gesamtsatz laden, niemals daraus einen Erfolg im DISPLAY erfinden.
 |---|---|---|
 | FAST | 500 ms | 0x0030–0x0038 RPM/Motorlauf; 0x0070–0x007A Alarme; 0x00A0–0x00AD Seegang/Roll |
 | MEDIUM | 1 s | 0x0010–0x001A Navigation/SOG; 0x0080–0x008F Wind; 0x00B0–0x00BB Umwelt; 0x00C0–0x00C4 Tiefe |
-| SLOW | 5 s | 0x0000–0x000B Metadaten; 0x0020–0x002A UTC/Offset; 0x0040–0x0048 Stunden/Temperatur; 0x0050–0x005E Diesel; 0x0060–0x006E Wasser; 0x0090–0x0094 Diagnose |
+| SLOW | 5 s | 0x0000–0x000B Metadaten; 0x0020–0x002A UTC/Offset; 0x0040–0x0048 Stunden/Temperatur; 0x0050–0x005E Diesel; 0x0060–0x006E Wasser; 0x0090–0x0094 Diagnose; optional 0x00D0–0x00D5 HALMET-Firmware |
 | Transporttest / Offline-Probe | 1 s | 0x0093–0x0094 als ein FC04 |
 | Tank-/RPM-Assistent geöffnet | 500 ms | 0x0200–0x021B beziehungsweise 0x0230–0x023B, nur bei Bedarf |
 | Befehlsresultat ausstehend | 100 ms | 0x0100–0x010D, bis Ergebnis geklärt |

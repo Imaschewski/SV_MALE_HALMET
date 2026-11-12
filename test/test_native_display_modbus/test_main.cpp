@@ -8,6 +8,7 @@
 #include "../../src/modbus_config_store.h"
 #include "../../src/display_modbus_backend.h"
 #include "../../src/n2k_receiver.h"
+#include "firmware_build.h"
 
 using namespace halmet::modbus;
 
@@ -80,7 +81,7 @@ void register_map_and_initial_values() {
     TEST_ASSERT_TRUE(state.read_inputs(block.address, block.count, words, 1000));
     total += block.count;
   }
-  TEST_ASSERT_EQUAL_UINT32(199, total);
+  TEST_ASSERT_EQUAL_UINT32(205, total);
   uint16_t words[28]{};
   TEST_ASSERT_TRUE(state.read_inputs(0, 12, words, 1000));
   TEST_ASSERT_EQUAL_UINT16(2, words[0]);
@@ -98,6 +99,22 @@ void register_map_and_initial_values() {
   TEST_ASSERT_EQUAL_UINT16(0, words[0]);
   TEST_ASSERT_EQUAL_HEX32(kNever32, join_words(words[8], words[9]));
   TEST_ASSERT_EQUAL_HEX32(kNeverFloat, join_words(words[10], words[11]));
+}
+void firmware_build_encoding_preserves_protocol_and_boot() {
+  uint16_t words[12]{};
+  TEST_ASSERT_TRUE(state.read_inputs(0x00d0, 6, words, 1000));
+  TEST_ASSERT_EQUAL_UINT16(FIRMWARE_VERSION_MAJOR, words[0]);
+  TEST_ASSERT_EQUAL_UINT16(FIRMWARE_VERSION_MINOR, words[1]);
+  TEST_ASSERT_EQUAL_UINT16(FIRMWARE_VERSION_PATCH, words[2]);
+  TEST_ASSERT_EQUAL_HEX32(FIRMWARE_GIT_HASH, join_words(words[3], words[4]));
+  TEST_ASSERT_EQUAL_UINT16(FIRMWARE_BUILD_FLAGS, words[5]);
+  TEST_ASSERT_TRUE(join_words(words[3], words[4]) <= 0x0fffffffu);
+  TEST_ASSERT_FALSE(state.read_inputs(0x00d5, 2, words, 1000));
+  TEST_ASSERT_TRUE(state.read_inputs(0, 12, words, 1000));
+  TEST_ASSERT_EQUAL_UINT16(2, words[0]);
+  TEST_ASSERT_EQUAL_UINT16(0, words[1]);
+  TEST_ASSERT_EQUAL_UINT16(0, words[3]);
+  TEST_ASSERT_EQUAL_HEX32(boot, join_words(words[4], words[5]));
 }
 void coding_bounds_and_age() {
   RegisterImage image;
@@ -748,6 +765,7 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(register_map_and_initial_values);
+  RUN_TEST(firmware_build_encoding_preserves_protocol_and_boot);
   RUN_TEST(coding_bounds_and_age);
   RUN_TEST(acceptance_replay_and_busy);
   RUN_TEST(shape_fault_and_sequence_exhaustion);

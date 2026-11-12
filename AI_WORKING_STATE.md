@@ -1,5 +1,22 @@
 # HALMET – Arbeitsstand für programmierende Agenten
 
+## Hardware-Meilenstein / Freeze 12.11.2026
+
+- Nutzerbestätigte Hardwareabnahme: HALMET-Firmware v1.0.0 wird real über
+  Modbus RTU / RS-485 auf dem DISPLAY angezeigt; die reale Verbindung funktioniert.
+- DISPLAY-Firmware v1.0.0 und HALMET-Firmware v1.0.0 werden getrennt angezeigt.
+  Modbus-Protokollversion und HALMET-Boot-ID bleiben eigenständige
+  Diagnoseinformationen; führender Metadatenvertrag bleibt
+  [DISPLAY_INTERFACE.md](docs/project/DISPLAY_INTERFACE.md).
+- DISPLAY hardwarebestätigt: AUTO nach 3 Minuten auf HOME-Vollansicht mit
+  eingeklappter linker Leiste, danach Backlight vollständig AUS. Erster
+  Wake-Touch stellt nur die Anzeige wieder her, ohne UI-Aktion.
+  WLAN/Bluetooth/BLE werden dort nicht gestartet.
+- Beide Firmwareversionen bleiben v1.0.0; getrennte Repositories.
+  Dieser Freeze dokumentiert die Nutzerabnahme ohne erneute Tests, Builds,
+  Flash oder Push und bestätigt keine weiteren Sensor-/Alarmfunktionen.
+  Für die hier genannten Punkte hat er Vorrang vor älteren Ständen.
+
 ## Aufgaben und Grenze
 
 - **HALMET** verarbeitet direkte Sensoren und NMEA-2000-Daten, übernimmt

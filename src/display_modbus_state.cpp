@@ -1,4 +1,5 @@
 #include "display_modbus_state.h"
+#include "firmware_build.h"
 
 #include <algorithm>
 #include <cmath>
@@ -382,6 +383,11 @@ void DisplayModbusState::overlays(RegisterImage& image, uint64_t now) const {
       (communication_ == CommunicationState::Fault ? 0x8000 : 0));
   image.word(0x0003, 0);
   image.u32(0x0004, boot_id_);
+  image.word(0x00d0, FIRMWARE_VERSION_MAJOR);
+  image.word(0x00d1, FIRMWARE_VERSION_MINOR);
+  image.word(0x00d2, FIRMWARE_VERSION_PATCH);
+  image.u32(0x00d3, FIRMWARE_GIT_HASH);
+  image.word(0x00d5, FIRMWARE_BUILD_FLAGS);
   image.u32(0x0070, alarm.active);
   image.u32(0x0072, alarm.acknowledged);
   image.word(0x0074, alarm.generation);
