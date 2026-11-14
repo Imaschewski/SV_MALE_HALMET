@@ -21,6 +21,10 @@ const int kDigitalInputPin1 = GPIO_NUM_23;
 const int kDigitalInputPin2 = GPIO_NUM_25;
 const int kDigitalInputPin3 = GPIO_NUM_27;
 const int kDigitalInputPin4 = GPIO_NUM_26;
+const int kFireAlarmPin = GPIO_NUM_34;
+const int kBilgeAlarmPin = GPIO_NUM_35;
+const int kAlarmAckPin = GPIO_NUM_39;
+const int kAlarmHornPin = GPIO_NUM_14;
 
 // Isolated Waveshare TTL TO RS485 (C), automatic direction; no RTS/DE pin.
 const gpio_num_t kDisplayTxPin = GPIO_NUM_17;

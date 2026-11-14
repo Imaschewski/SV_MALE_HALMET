@@ -1,8 +1,26 @@
 # Aktueller Projektstand
 
-Stand: 11.11.2026 – real bestätigter RS-485-/BME280-Hardware-Meilenstein.
+Stand: 14.11.2026 – real bestätigter Bilgenpfad; bisherige RS-485-/BME280-Abnahme bleibt gültig.
 
-## REAL HARDWARE VERIFIED
+## REAL HARDWARE VERIFIED – Bilgenalarm (14.11.2026)
+
+- Vom Benutzer am realen Aufbau bestätigt: Bilgenkontakt → PC817 CH2 →
+  GPIO35 → HALMET → Modbus RTU / RS-485 → DISPLAY.
+- Kontakt offen: kein Bilgenalarm am DISPLAY.
+- Kontakt geschlossen: PC817 CH2 aktiv, GPIO35 LOW; DISPLAY zeigt
+  „Wasser in der Bilge“.
+- Kontakt wieder offen: Bilgenalarm verschwindet wieder.
+- GPIO35 wird ACTIVE LOW ausgewertet; die frühere Aussage einer noch
+  ausstehenden Korrektur ist für diesen Bilgenpfad überholt.
+- Ausschließlich dieser Bilgenpfad ist damit zusätzlich hardwareverifiziert.
+  Keine Abnahme von FIRE/Rauch, Horn/Summer, Quittiertaster,
+  Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarmen.
+- Temporäre ALARM_DIAG-Instrumentierung ohne Änderung der Funktionslogik
+  vollständig entfernt. Danach `pio test -e native`: 88/88 bestanden;
+  vollständiger `pio run -e halmet_espidf`: SUCCESS.
+  Kein erneuter Flashvorgang in dieser Iteration.
+
+## REAL HARDWARE VERIFIED – RS-485/BME280 (11.11.2026)
 
 Vom Benutzer nach erfolgreichem Flashen der aktuellen `halmet_espidf`-Firmware
 am realen Aufbau bestätigt:

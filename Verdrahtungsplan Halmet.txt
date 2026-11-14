@@ -15,18 +15,47 @@ OFFEN: Nur D3-Pull-up/Pull-down-Jumper später am Boot per Pegelmessung festlege
 D4  <- Abgastemperatur-Schaltkontakt (reserviert, Anschluss OFFEN)
 OFFEN: Abgas – Kontaktanschlüsse, Massebezug, Schaltstellung, Leckstrom und Beschaltung.
 
-DFR0913 OUT1 -> HALMET GPIO34
-10 kOhm GPIO34 -> HALMET-GND
-Kanal 1 = Rauchmelder
-DFR0913 OUT2 -> HALMET GPIO35
-10 kOhm GPIO35 -> HALMET-GND
-Kanal 2 = Bilge
-DFR0913 OUT3 -> HALMET GPIO39
-10 kOhm GPIO39 -> HALMET-GND
-Kanal 3 = Alarm-Quittiertaster
-DFR0913 Eingang: Signal-VCC an +12 V; Kontakt schaltet Signaleingang gegen 12 V-
-DFR0913 Ausgang: Modul-VCC 3V3, GND HALMET-GND; PNP-Ausgang aktiv HIGH
-DFR0913 Kanal 4 = Reserve
+HALJIA PC817 4-Kanal Optokoppler-Isolationsboard
+Geliefertes Modul als HY-M154/BUCCK-817-4-Typ identifiziert.
+Eingangsseite: IN1/G, IN2/G, IN3/G, IN4/G (12-V-Signalseite).
+Ausgangsseite: V1/G, V2/G, V3/G, V4/G (Open-Collector-Ausgänge).
+Gelbe Jumper CH1, CH2 und CH3 für galvanische Trennung entfernt.
+12-V-Minus der Eingangsseite NICHT mit HALMET-GND verbinden.
+
+CH1 = Rauchmelder
+IN1/G = 12-V-Signalseite; Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
+V1 -> HALMET GPIO34
+G neben V1 -> HALMET-GND
+HALMET 3V3 -> 10 kOhm -> GPIO34 (externer PULL-UP)
+Jumper CH1 entfernt.
+
+CH2 = Bilgenalarm
+G neben IN2 -> 12-V-Minus
++12 V -> Bilgenkontakt -> IN2
+V2 -> HALMET GPIO35
+G neben V2 -> HALMET-GND
+HALMET 3V3 -> 10 kOhm -> GPIO35 (externer PULL-UP)
+Jumper CH2 entfernt.
+Bilgenkontakt offen -> GPIO35 HIGH.
+Bilgenkontakt geschlossen / +12 V an IN2 -> GPIO35 LOW = zukünftiger aktiver Bilgenalarm.
+
+CH3 = Alarm-Quittiertaster
+G neben IN3 -> 12-V-Minus
++12 V -> Quittiertaster -> IN3
+V3 -> HALMET GPIO39
+G neben V3 -> HALMET-GND
+HALMET 3V3 -> 10 kOhm -> GPIO39 (externer PULL-UP)
+Jumper CH3 entfernt.
+Taster offen -> GPIO39 HIGH.
+Taster gedrückt / +12 V an IN3 -> GPIO39 LOW = zukünftige aktive Quittierung.
+
+CH4 = Reserve; nicht beschalten, keine Funktion zuweisen.
+Hardwarelogik: Eingang inaktiv -> Ausgang über Pull-up HIGH;
+Eingang aktiv -> PC817 zieht Ausgang nach Ausgangs-G -> LOW (ACTIVE LOW).
+Die frühere 10-kOhm-PULL-DOWN-Festlegung für GPIO34/35/39 ist verworfen.
+OFFEN: Firmware später separat von ACTIVE HIGH auf ACTIVE LOW korrigieren:
+GPIO34 LOW = FIRE aktiv; GPIO35 LOW = BILGE aktiv; GPIO39 LOW = Quittiertaster gedrückt.
+Diese Firmwarekorrektur ist noch NICHT durchgeführt; keine Firmwareänderung in dieser Dokumentationsiteration.
 
 A1  <- Dieseltankgeber Anschluss 1
 A1- <- Dieseltankgeber Anschluss 2

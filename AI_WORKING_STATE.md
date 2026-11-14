@@ -1,5 +1,23 @@
 # HALMET – Arbeitsstand für programmierende Agenten
 
+## Hardware-Meilenstein Bilgenalarm 14.11.2026
+
+- Nutzerbestätigt: **REAL HARDWARE VERIFIED** ausschließlich für
+  Bilgenkontakt → PC817 CH2 → GPIO35 → HALMET → Modbus RTU / RS-485 →
+  DISPLAY.
+- Kontakt offen: kein Bilgenalarm am DISPLAY. Kontakt geschlossen:
+  PC817 CH2 aktiv, GPIO35 LOW, DISPLAY zeigt „Wasser in der Bilge“.
+  Kontakt wieder offen: Bilgenalarm verschwindet wieder.
+- Die ACTIVE-LOW-Auswertung von GPIO35 ist umgesetzt. Ältere Aussagen,
+  diese Korrektur stehe noch aus oder es gebe keinen angebundenen
+  Alarmbackend, sind für diesen Bilgenpfad überholt.
+- Keine zusätzliche Hardwareabnahme von FIRE/Rauch, Horn/Summer,
+  Quittiertaster, Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarmen.
+- Temporäre ALARM_DIAG-Instrumentierung vollständig entfernt, keine
+  Funktionslogik geändert. Danach 88/88 native Tests bestanden und
+  vollständiger `halmet_espidf`-Build SUCCESS. Dieser bereinigte Build
+  wurde in dieser Iteration nicht erneut geflasht.
+
 ## Hardware-Meilenstein / Freeze 12.11.2026
 
 - Nutzerbestätigte Hardwareabnahme: HALMET-Firmware v1.0.0 wird real über
@@ -141,8 +159,8 @@
 
 ## Verbindlicher SV-Malé-Hardwarestand
 
-Diese Zuordnungen sind verbindlicher Planungsstand. Reale Abnahme bisher
-nur für den oben beschriebenen RS-485-/BME280-Datenweg.
+Diese Zuordnungen sind verbindlicher Planungsstand. Reale Abnahme nur für
+den oben beschriebenen RS-485-/BME280-Datenweg und den Bilgenpfad.
 
 - D1 Drehzahl: Lichtmaschine W → D1, Motormasse → D1-; Leitungssicherung nahe
   Lichtmaschine. OFFEN: W-Pegel/Frequenz, Sicherungswert und LP-Jumper am Boot.
@@ -153,12 +171,26 @@ nur für den oben beschriebenen RS-485-/BME280-Datenweg.
   Motorblock-Masse. OFFEN: Pull-up/Pull-down-Jumper per Pegelmessung am Boot.
 - D4 Abgastemperatur: Schaltkontakt → galvanisch getrennter D4. OFFEN:
   Kontaktanschlüsse, Massebezug, Schaltzustand und möglicher Leckstrom prüfen.
-- Potentialfreie Kontakte: DFRobot DFR0913, 4 Kanäle, 12-V-Eingang und
-  3,3-V-Ausgang. CH1 Rauchmelder → GPIO34, CH2 Bilge → GPIO35,
-  CH3 Alarm-Quittiertaster → GPIO39, CH4 Reserve. PNP-Ausgänge aktiv HIGH;
-  je 10 kOhm zwischen GPIO34/35/39 und HALMET-GND hält den Eingang bei
-  inaktivem/hochohmigem Ausgang LOW. Frühere Einzelbeschaltungen mit
-  1-kOhm-Serie, 10-kOhm-Pull-ups und 100-nF-Kondensatoren sind überholt.
+- Optokoppler-Hardwarestand 13.11.2026: Tatsächlich geliefertes HALJIA
+  PC817-4-Kanal-Modul als HY-M154/BUCCK-817-4-Typ identifiziert.
+  Eingänge IN1/G bis IN4/G auf der 12-V-Signalseite, Ausgänge V1/G bis
+  V4/G als Open Collector. Gelbe Jumper CH1–CH3 für galvanische Trennung
+  entfernt; 12-V-Minus der Eingangsseite NICHT mit HALMET-GND verbinden.
+  CH1 Rauchmelder: V1 → GPIO34; CH2 Bilge: V2 → GPIO35;
+  CH3 Alarm-Quittiertaster: V3 → GPIO39; jeweiliges Ausgangs-G → HALMET-GND.
+  Je externer 10-kOhm-PULL-UP von GPIO34/35/39 nach HALMET 3V3.
+  CH4 Reserve, nicht beschalten und keine Funktion zuweisen.
+  Bilge: +12 V → Bilgenkontakt → IN2, G neben IN2 → 12-V-Minus.
+  Quittiertaster: +12 V → Taster → IN3, G neben IN3 → 12-V-Minus.
+  Eingang inaktiv / Kontakt offen → GPIO HIGH; Eingang aktiv / Kontakt
+  geschlossen → GPIO LOW. Aktive Hardwarelogik ist damit ACTIVE LOW.
+  Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
+  Die frühere DFR0913-/PNP-ACTIVE-HIGH- und 10-kOhm-Pull-down-Festlegung
+  ist verworfen. Firmware später separat von ACTIVE HIGH auf ACTIVE LOW
+  für GPIO34/35/39 korrigieren: LOW = FIRE / BILGE aktiv beziehungsweise
+  Quittiertaster gedrückt. Diese Firmwarekorrektur ist noch NICHT
+  durchgeführt; diese Iteration ändert ausschließlich Dokumentation.
+  Keine zusätzliche Funktionsabnahme der Alarm-/Quittierungsfirmware.
 - Diesel: 150 l, zweipoliger massefreier Widerstandsgeber zwischen A1 und A1-,
   CCS EIN mit interner 10-mA-Konstantstromquelle. OFFEN: tatsächlichen
   Geberwiderstand bis maximal ca. 300 Ohm bestätigen und kalibrieren.

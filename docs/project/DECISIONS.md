@@ -43,14 +43,24 @@
   Steuerbefehle. NMEA 2000 bleibt am HALMET; nur normalisierte Daten für
   Anzeige, Speicherung oder Berechnungen, keine rohen N2K-Telegramme.
   Vollständiger Vertrag: [`DISPLAY_INTERFACE.md`](DISPLAY_INTERFACE.md).
-- SV-Malé: DFRobot DFR0913 als gemeinsame 4-Kanal-Optokopplerplatine für
-  potentialfreie Kontakte; bevorzugte Bezugsquelle TME. Kanal 1 Rauchmelder →
-  GPIO34, Kanal 2 Bilge → GPIO35, Kanal 3 Alarm-Quittiertaster → GPIO39,
-  Kanal 4 Reserve. Herstellerdiagramm bestätigt Common-Anode-Eingang
-  (Signal-VCC an +12 V, Kontakt schaltet den Kanaleingang gegen 12-V-Minus),
-  3,3-V-Ausgangsversorgung und PNP-Ausgang aktiv HIGH. Je ein externer
-  10-kOhm-Pull-down zwischen GPIO34/35/39 und HALMET-GND ist verbindlich, damit
-  die Eingänge bei inaktivem oder hochohmigem Ausgang LOW bleiben.
+- SV-Malé, korrigierter Hardwarestand 13.11.2026: Tatsächlich geliefertes
+  HALJIA PC817-4-Kanal-Modul als HY-M154/BUCCK-817-4-Typ identifiziert;
+  ersetzt die frühere DFR0913-/PNP-ACTIVE-HIGH-/Pull-down-Festlegung.
+  CH1 Rauchmelder: V1 → GPIO34; CH2 Bilge: V2 → GPIO35;
+  CH3 Alarm-Quittiertaster: V3 → GPIO39; jeweiliges Ausgangs-G → HALMET-GND.
+  CH4 Reserve, nicht beschalten und keine Funktion zuweisen.
+  Gelbe Jumper CH1–CH3 für galvanische Trennung entfernt; 12-V-Minus der
+  Eingangsseite NICHT mit HALMET-GND verbinden. Eingänge IN1/G bis IN4/G,
+  Open-Collector-Ausgänge V1/G bis V4/G. Je externer 10-kOhm-PULL-UP
+  zwischen GPIO34/35/39 und HALMET 3V3: inaktiv HIGH, aktiv LOW.
+  Bilge: +12 V → Bilgenkontakt → IN2, G neben IN2 → 12-V-Minus;
+  Quittiertaster: +12 V → Taster → IN3, G neben IN3 → 12-V-Minus.
+  Kontakt offen → HIGH; geschlossen / +12 V am Eingang → LOW.
+  Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
+  Firmwarekorrektur von ACTIVE HIGH auf ACTIVE LOW für GPIO34/35/39
+  später separat erforderlich: LOW = FIRE / BILGE aktiv beziehungsweise
+  Quittiertaster gedrückt. Noch NICHT durchgeführt; nur Dokumentation,
+  keine zusätzliche Funktionsabnahme der Alarm-/Quittierungsfirmware.
 
 ## Hardware-Meilenstein 11.11.2026 – REAL HARDWARE VERIFIED
 

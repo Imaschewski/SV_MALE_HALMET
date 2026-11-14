@@ -16,6 +16,7 @@
 #include <Adafruit_SSD1306.h>
 
 #include <memory>
+#include "driver/gpio.h"
 
 #include "counting_nmea2000.h"
 
@@ -23,6 +24,7 @@
 #include "n2k_receiver.h"
 #include "sea_state.h"
 #include "n2k_tank_sender.h"
+#include "n2k_bme280_sender.h"
 #include "diesel_tank.h"
 #include "freshwater_tank.h"
 #include "esp_timer.h"
@@ -111,6 +113,12 @@ void setup() {
   // esp_log_level_set("*", esp_log_level_t::ESP_LOG_DEBUG);
 
   Serial.begin(115200);
+
+  ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(kAlarmHornPin), 0));
+  pinMode(kAlarmHornPin, OUTPUT);
+  auto alarm_backend = std::make_shared<halmet::modbus::AlarmBackend>(
+      [](bool active) { digitalWrite(kAlarmHornPin, active ? HIGH : LOW); });
+  halmet::display_modbus_backend().bind_alarms(alarm_backend.get());
 
   /////////////////////////////////////////////////////////////////////
   // Initialize the application framework
@@ -212,7 +220,18 @@ void setup() {
     }
   });
 
+  nmea2000->ExtendTransmitMessages(halmet::Bme280N2kSender::kTransmitPGNs);
   nmea2000->Open();
+
+  auto bme280_n2k =
+      std::make_shared<halmet::Bme280N2kSender>(bme280->measurements());
+  event_loop()->onRepeat(halmet::Bme280N2kSender::kIntervalMs, [bme280_n2k]() {
+    bme280_n2k->send(esp_timer_get_time() / 1000ULL, [](const tN2kMsg& msg) {
+      if (!nmea2000->SendMsg(msg)) {
+        ESP_LOGW("BME280 N2K", "Could not send PGN %lu", msg.PGN);
+      }
+    });
+  });
 
   // No need to parse the messages at every single loop iteration; 1 ms will do
   event_loop()->onRepeat(1, []() { nmea2000->ParseMessages(); });
@@ -307,8 +326,13 @@ void setup() {
       ConnectAlarmSender(kDigitalInputPin2, "D2", enable_signalk_output);
   auto alarm_d3_input =
       ConnectAlarmSender(kDigitalInputPin3, "D3", enable_signalk_output);
-  // auto alarm_d4_input =
-  //     ConnectAlarmSender(kDigitalInputPin4, "D4", enable_signalk_output);
+  auto alarm_d4_input =
+      ConnectAlarmSender(kDigitalInputPin4, "D4", enable_signalk_output);
+  auto fire_input = ConnectAlarmSender(kFireAlarmPin, "FIRE", false)->connect_to(
+      new LambdaTransform<bool, bool>([](bool value) { return !value; }));
+  auto bilge_input = ConnectAlarmSender(kBilgeAlarmPin, "BILGE", false)->connect_to(
+      new LambdaTransform<bool, bool>([](bool value) { return !value; }));
+  auto ack_input = ConnectAlarmSender(kAlarmAckPin, "ACK", false);
 
   // Update the alarm states based on the input value changes.
   // EDIT: If you added more alarm inputs, uncomment the respective lines below.
@@ -319,8 +343,29 @@ void setup() {
       new LambdaTransform<bool, bool>([](bool value) { return !value; }));
   alarm_d3_inverted->connect_to(
       new LambdaConsumer<bool>([](bool value) { alarm_states[2] = value; }));
-  // alarm_d4_input->connect_to(
-  //     new LambdaConsumer<bool>([](bool value) { alarm_states[3] = value; }));
+  alarm_d4_input->connect_to(
+      new LambdaConsumer<bool>([](bool value) { alarm_states[3] = value; }));
+
+  auto connect_alarm = [alarm_backend](BoolProducer* input,
+                                      halmet::modbus::AlarmInput alarm) {
+    input->connect_to(new LambdaConsumer<bool>([alarm_backend, alarm](bool value) {
+      alarm_backend->input(alarm, value, esp_timer_get_time() / 1000ULL);
+    }));
+  };
+  connect_alarm(fire_input, halmet::modbus::AlarmInput::Fire);
+  connect_alarm(alarm_d2_input, halmet::modbus::AlarmInput::Oil);
+  connect_alarm(alarm_d4_input, halmet::modbus::AlarmInput::Exhaust);
+  connect_alarm(alarm_d3_inverted, halmet::modbus::AlarmInput::EngineTemperature);
+  connect_alarm(bilge_input, halmet::modbus::AlarmInput::Bilge);
+  ack_input->connect_to(new LambdaConsumer<bool>([alarm_backend](bool high) {
+    const auto result = alarm_backend->button(!high, esp_timer_get_time() / 1000ULL);
+    if (result.result != halmet::modbus::CommandResult::Idle &&
+        result.result != halmet::modbus::CommandResult::Ok &&
+        result.result != halmet::modbus::CommandResult::NotActive) {
+      ESP_LOGW("Alarm ACK", "Physical acknowledgement rejected: %u",
+               static_cast<unsigned>(result.result));
+    }
+  }));
 
 #ifdef ENABLE_NMEA2000_OUTPUT
   // EDIT: This example connects the D2 alarm input to the low oil pressure
@@ -348,6 +393,13 @@ void setup() {
   // EDIT: More tacho inputs can be defined by duplicating the line below.
   auto tacho_d1_frequency =
       ConnectTachoSender(kDigitalInputPin1, "main", enable_signalk_output);
+
+  event_loop()->onRepeat(100, [alarm_backend, tacho_d1_frequency]() {
+    const uint64_t now_ms = esp_timer_get_time() / 1000ULL;
+    const auto rpm = tacho_d1_frequency->snapshot();
+    alarm_backend->motor(rpm.configuration_ready && rpm.engine.running(now_ms),
+                         now_ms);
+  });
 
 #ifdef ENABLE_NMEA2000_OUTPUT
   // Connect outputs to the N2k senders.

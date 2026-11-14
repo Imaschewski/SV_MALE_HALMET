@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include "alarm_backend.h"
 #include "halmet_bme280.h"
 #include "display_modbus_state.h"
 #include "measurement.h"
@@ -104,10 +105,14 @@ class RuntimeBackend : public CommandBackend {
   void bind_environment(const EnvironmentMeasurements* environment) {
     environment_ = environment;
   }
+  void bind_alarms(AlarmBackend* alarms) { alarms_ = alarms; }
   RegisterImage capture(uint64_t now_ms);
-  AlarmSnapshot alarms(uint64_t) const override { return {}; }
-  Outcome acknowledge(uint32_t, uint16_t, uint64_t) override {
-    return {CommandResult::Rejected, 2};
+  AlarmSnapshot alarms(uint64_t now_ms) const override {
+    return alarms_ ? alarms_->snapshot(now_ms) : AlarmSnapshot{};
+  }
+  Outcome acknowledge(uint32_t mask, uint16_t generation, uint64_t now_ms) override {
+    return alarms_ ? alarms_->acknowledge(mask, generation, now_ms)
+                   : Outcome{CommandResult::Rejected, 2};
   }
   Outcome rpm_command(uint16_t code, uint32_t argument, uint64_t now_ms) override;
   RawTank raw_tank(uint16_t target, uint64_t now_ms) const override;
@@ -125,6 +130,7 @@ class RuntimeBackend : public CommandBackend {
   N2kReceiver* receiver_ = nullptr;
   SeaStateCalculator* sea_ = nullptr;
   const EnvironmentMeasurements* environment_ = nullptr;
+  AlarmBackend* alarms_ = nullptr;
   Measurement<float> diesel_raw_{2000};
   Measurement<float> water_raw_{2000};
   bool diesel_source_ = false;

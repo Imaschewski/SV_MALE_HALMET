@@ -318,6 +318,7 @@ RegisterImage RuntimeBackend::capture(uint64_t now) {
     image_.word(0x00a3, sea_trend(result.trend));
     image_.word(0x00a4, sea_status(result.status));
   }
+  if (alarms_) capabilities |= 1u << 15;
   image_.u32(0x0006, capabilities);
   return image_;
 }
