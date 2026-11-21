@@ -1,5 +1,57 @@
 # HALMET – Arbeitsstand für programmierende Agenten
 
+## Clean Freeze / Hardware-Meilenstein 21.11.2026
+
+- Nutzerbestätigter Gesamtstand; dieser Abschnitt hat Vorrang vor älteren
+  widersprechenden Angaben. Git-Ausgangsanker: `33f9442` (Bilgenabnahme);
+  die Hardwareabnahme von Quittiertaster und FR120N-Ausgängen vom 20.11.
+  sowie die nachfolgende Bestätigung werden mit diesem Freeze gesichert.
+- HALMET ↔ DISPLAY: Modbus RTU / RS-485 real bestätigt; DISPLAY
+  Master/Client, HALMET Slave/Server Adresse 1, 19200 Baud, 8E1.
+  HALMET-Erkennung und getrennte Firmwareanzeigen DISPLAY/HALMET v1.0.0
+  sind real bestätigt. Führender Vertrag bleibt
+  [DISPLAY_INTERFACE.md](docs/project/DISPLAY_INTERFACE.md).
+- Lokaler BME280 an GPIO21/22, I2C `0x77`: Temperatur, Luftfeuchtigkeit
+  und Luftdruck real über HALMET → Modbus → DISPLAY. Die lokalen Werte
+  sind alleinige Quelle; zusätzliche Ausgabe auf NMEA 2000 bleibt erhalten.
+  Dies ist keine pauschale Abnahme weiterer N2K-Quellen oder Funktionen.
+- Mehrfachalarmbackend vorhanden. Bilgenalarm, physischer Quittiertaster
+  und dessen Beleuchtung GPIO13 / FR120N sowie Summer GPIO14 / FR120N
+  sind real hardwareverifiziert. PC817 ACTIVE LOW mit externen Pull-ups
+  nach HALMET 3V3: CH1 Rauch GPIO34, CH2 Bilge GPIO35,
+  CH3 Quittiertaster GPIO39/VN, CH4 Reserve.
+- Aktiver Alarm und Hornquittierung sind getrennte Zustände: ein quittierter
+  aktiver Alarm bleibt sichtbar; ACK beendet ihn nicht. Ein neuer Alarm
+  nach Quittierung ist wieder unquittiert. Mehrfachalarm bleibt erhalten.
+  Rauch und weitere nur simulativ geprüfte Alarmwege bleiben ausdrücklich
+  NICHT real hardwareverifiziert.
+- DISPLAY: AUTO-Off nach 3 Minuten vollständig AUS, zuvor HOME mit
+  eingeklappter linker Leiste; erster Wake-Touch weckt nur, keine UI-Aktion.
+  Hardwarebestätigt; WLAN und Bluetooth/BLE werden nicht gestartet.
+- DISPLAY-Schwarzbildfehler: **OFFEN / SICHERHEITSKRITISCH /
+  NOCH NICHT URSÄCHLICH GEKLÄRT**. Temporäre Diagnose ist keine
+  Produktivfunktion und nicht Teil des Freeze. Der temporäre GPIO33-20-Hz-
+  Prüfstand in HALMET bleibt ebenfalls uncommittet, kein Produktivmeilenstein.
+- Nur Dokumentationsabgleich und getrennte Commits der bestätigten
+  Produktivanteile; keine neuen Codeänderungen, Builds, Tests, Uploads,
+  Flashvorgänge oder Pushes.
+
+## Hardware-Meilenstein Quittiertaster und FR120N-Ausgänge 20.11.2026
+
+- Nutzerbestätigt: **REAL HARDWARE VERIFIED** für Bilgenkontakt → PC817 CH2 →
+  GPIO35 → HALMET → Modbus → DISPLAY; physischen Alarm-Quittiertaster über
+  PC817 CH3 → GPIO39/VN; Tasterbeleuchtung über GPIO13 + FR120N und
+  Summer über GPIO14 + zweites FR120N.
+- Verbindliche Ausgangsstufe: zwei FR120N-MOSFET-Module, 3,3-V-Ansteuerung
+  real erfolgreich getestet, HIGH = EIN, LOW = AUS, Low-Side-Schaltung.
+  YYNMOS-4 und ein zweites PC817-Board als Ausgangstreiber sind verworfen.
+  Vollständige Anschlussbelegung: [Verdrahtungsplan Halmet.txt](<Verdrahtungsplan Halmet.txt>).
+- Rauch / PC817 CH1 bleibt ausdrücklich **NICHT hardwareverifiziert**.
+  Keine zusätzliche Abnahme anderer Sensoren oder Alarme; keine
+  Firmwareänderung, kein erneuter Flashvorgang durch diesen Dokumentationsschritt.
+- Dieser bestätigte Stand ersetzt ältere gegenteilige Aussagen zu
+  Quittiertaster, Tasterbeleuchtung und Summer.
+
 ## Hardware-Meilenstein Bilgenalarm 14.11.2026
 
 - Nutzerbestätigt: **REAL HARDWARE VERIFIED** ausschließlich für
@@ -11,8 +63,8 @@
 - Die ACTIVE-LOW-Auswertung von GPIO35 ist umgesetzt. Ältere Aussagen,
   diese Korrektur stehe noch aus oder es gebe keinen angebundenen
   Alarmbackend, sind für diesen Bilgenpfad überholt.
-- Keine zusätzliche Hardwareabnahme von FIRE/Rauch, Horn/Summer,
-  Quittiertaster, Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarmen.
+- Diese Abnahme vom 14.11. umfasste noch nicht FIRE/Rauch, Horn/Summer,
+  Quittiertaster, Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarme.
 - Temporäre ALARM_DIAG-Instrumentierung vollständig entfernt, keine
   Funktionslogik geändert. Danach 88/88 native Tests bestanden und
   vollständiger `halmet_espidf`-Build SUCCESS. Dieser bereinigte Build
@@ -151,7 +203,8 @@
   sind seit 11.11.2026 real hardwarebestätigt. Weitere Neustart-,
   Kalibrier-/Persistenz- und Sensorprüfungen stehen weiterhin aus.
 - Fehlende reale Quellen bleiben UNAVAILABLE: SOG, Tiefe, numerische
-  Abgastemperatur, vollständiger Alarmbackend und fehlende Windreferenzen.
+  Abgastemperatur und fehlende Windreferenzen. Das Mehrfachalarmbackend
+  ist vorhanden; seine reale Abnahme ist oben ausdrücklich abgegrenzt.
   Kein simuliertes erfolgreiches ALARM_ACK ohne echten Alarmbackend.
 - Hardware-TODOs bleiben offen, insbesondere PE-Herstellerklärung,
   Sensorpegel/Polarität, reale Tankgeber und N2K-Quellen.
@@ -159,8 +212,9 @@
 
 ## Verbindlicher SV-Malé-Hardwarestand
 
-Diese Zuordnungen sind verbindlicher Planungsstand. Reale Abnahme nur für
-den oben beschriebenen RS-485-/BME280-Datenweg und den Bilgenpfad.
+Diese Zuordnungen sind verbindlicher Hardwarestand. Reale Abnahme nur für
+den oben beschriebenen RS-485-/BME280-Datenweg, Bilgenpfad, physischen
+Quittiertaster sowie Tasterbeleuchtung und Summer über je ein FR120N-Modul.
 
 - D1 Drehzahl: Lichtmaschine W → D1, Motormasse → D1-; Leitungssicherung nahe
   Lichtmaschine. OFFEN: W-Pegel/Frequenz, Sicherungswert und LP-Jumper am Boot.
@@ -186,11 +240,10 @@ den oben beschriebenen RS-485-/BME280-Datenweg und den Bilgenpfad.
   geschlossen → GPIO LOW. Aktive Hardwarelogik ist damit ACTIVE LOW.
   Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
   Die frühere DFR0913-/PNP-ACTIVE-HIGH- und 10-kOhm-Pull-down-Festlegung
-  ist verworfen. Firmware später separat von ACTIVE HIGH auf ACTIVE LOW
-  für GPIO34/35/39 korrigieren: LOW = FIRE / BILGE aktiv beziehungsweise
-  Quittiertaster gedrückt. Diese Firmwarekorrektur ist noch NICHT
-  durchgeführt; diese Iteration ändert ausschließlich Dokumentation.
-  Keine zusätzliche Funktionsabnahme der Alarm-/Quittierungsfirmware.
+  ist verworfen. GPIO35 LOW = BILGE aktiv und GPIO39/VN LOW =
+  Quittiertaster gedrückt sind real bestätigt. Rauch / GPIO34 LOW =
+  FIRE aktiv bleibt NICHT hardwareverifiziert.
+  Diese Iteration ändert ausschließlich Dokumentation.
 - Diesel: 150 l, zweipoliger massefreier Widerstandsgeber zwischen A1 und A1-,
   CCS EIN mit interner 10-mA-Konstantstromquelle. OFFEN: tatsächlichen
   Geberwiderstand bis maximal ca. 300 Ohm bestätigen und kalibrieren.
@@ -206,13 +259,14 @@ den oben beschriebenen RS-485-/BME280-Datenweg und den Bilgenpfad.
 - NMEA 2000 bleibt am vorhandenen HALMET-Bus; kein eigenes N2K-Kabel zum
   DISPLAY. OFFEN: tatsächliche Bus-Topologie und Terminierung prüfen; keine
   zusätzlichen Abschlusswiderstände ohne diese Prüfung.
-- Ausgänge: YYNMOS-4, gemeinsame 4-Kanal-MOSFET-Ausgangsplatine mit
-  Optokoppler-Trennung und Schraubklemmen. CH1 GPIO13 → 12-V-
-  Tasterbeleuchtung; CH2 GPIO14 → 12-V-Buzzer (max. 50 mA); CH3/CH4 Reserve.
-  Statische EIN/AUS-Ansteuerung, kein PWM. Einzelne MOSFETs und separate
-  Treibermodule sind überholt. OFFEN: konkrete Beleuchtung/Strom,
-  Sicherungswerte sowie Klemmen- und Lastverdrahtung anhand der gelieferten
-  YYNMOS-4-Ausführung.
+- Ausgänge: zwei FR120N-MOSFET-Module, **REAL HARDWARE VERIFIED**.
+  GPIO13 / Aufdruck „13“ → erstes FR120N PWM → Tasterbeleuchtung;
+  GPIO14 / Aufdruck „14“ → zweites FR120N PWM → Summer.
+  Je HALMET-GND → FR120N GND, 12 V+ → Last +, Last - → FR120N LOAD,
+  FR120N Last-Minus → Bordnetz-Minus. 3,3-V-Ansteuerung real getestet,
+  HIGH = EIN, LOW = AUS; Low-Side, statisches EIN/AUS, kein PWM-Betrieb.
+  YYNMOS-4 und zweites PC817-Board als Ausgangstreiber verworfen.
+  OFFEN: konkrete Beleuchtung/Strom und Sicherungswerte.
 
 ## Verbindliche Arbeitsregeln
 

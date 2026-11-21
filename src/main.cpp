@@ -114,10 +114,13 @@ void setup() {
 
   Serial.begin(115200);
 
+  ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(kAlarmAckLightPin), 0));
+  pinMode(kAlarmAckLightPin, OUTPUT);
   ESP_ERROR_CHECK(gpio_set_level(static_cast<gpio_num_t>(kAlarmHornPin), 0));
   pinMode(kAlarmHornPin, OUTPUT);
   auto alarm_backend = std::make_shared<halmet::modbus::AlarmBackend>(
-      [](bool active) { digitalWrite(kAlarmHornPin, active ? HIGH : LOW); });
+      [](bool active) { digitalWrite(kAlarmHornPin, active ? HIGH : LOW); },
+      [](bool active) { digitalWrite(kAlarmAckLightPin, active ? HIGH : LOW); });
   halmet::display_modbus_backend().bind_alarms(alarm_backend.get());
 
   /////////////////////////////////////////////////////////////////////

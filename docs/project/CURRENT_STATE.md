@@ -1,6 +1,47 @@
 # Aktueller Projektstand
 
-Stand: 14.11.2026 – real bestätigter Bilgenpfad; bisherige RS-485-/BME280-Abnahme bleibt gültig.
+Stand: 21.11.2026 – Clean Freeze des nutzerbestätigten Hardwarestands.
+
+## Clean Freeze 21.11.2026
+
+- Git-Ausgangsanker: `33f9442`; neuere Hardwarebestätigungen haben Vorrang.
+- Modbus RTU / RS-485 real bestätigt: DISPLAY Master/Client,
+  HALMET Slave/Server Adresse 1, 19200 Baud, 8E1. HALMET-Erkennung
+  und getrennte Firmwareanzeigen DISPLAY/HALMET v1.0.0 real bestätigt.
+- BME280-Temperatur, -Feuchte und -Luftdruck kommen ausschließlich lokal
+  von HALMET und sind über Modbus am DISPLAY real sichtbar.
+  Zusätzliche Ausgabe auf NMEA 2000; keine pauschale N2K-Busabnahme.
+- Mehrfachalarmbackend vorhanden. Bilgenpfad, physischer Quittiertaster,
+  GPIO13 / FR120N-Tasterbeleuchtung und GPIO14 / FR120N-Summer real bestätigt.
+  Aktiver Alarm bleibt nach Hornquittierung sichtbar; ACK beendet ihn nicht.
+  Neue Alarme sind wieder unquittiert, Mehrfachalarm bleibt erhalten.
+  Rauch und weitere simulativ geprüfte Alarmwege sind NICHT real abgenommen.
+- DISPLAY AUTO-Off/HOME/Wake real bestätigt: nach 3 Minuten vollständig AUS,
+  zuvor HOME mit eingeklappter linker Leiste; Wake-Touch ohne UI-Aktion.
+  DISPLAY startet weder WLAN noch Bluetooth/BLE.
+- DISPLAY-Schwarzbild: **OFFEN / SICHERHEITSKRITISCH /
+  NOCH NICHT URSÄCHLICH GEKLÄRT**. Temporäre DISPLAY-Diagnose und
+  HALMET-GPIO33-20-Hz-Prüfstand bleiben außerhalb der Freeze-Commits.
+- Dokumentation und Sicherung bereits bestätigter Produktivänderungen,
+  keine neuen Codeänderungen, Builds, Tests, Uploads, Flashs oder Pushes.
+
+## REAL HARDWARE VERIFIED – Quittiertaster und FR120N (20.11.2026)
+
+- Physischer Alarm-Quittiertaster: PC817 CH3 → GPIO39 / Aufdruck „VN“;
+  gedrückt = LOW.
+- Tasterbeleuchtung: HALMET GPIO13 / Aufdruck „13“ → erstes FR120N PWM.
+- Summer: HALMET GPIO14 / Aufdruck „14“ → zweites FR120N PWM.
+- Je Modul: HALMET-GND → FR120N GND; 12 V+ → Last +;
+  Last - → FR120N LOAD; FR120N Last-Minus → Bordnetz-Minus.
+- Zwei FR120N-MOSFET-Module sind die verbindliche Ausgangsstufe.
+  3,3-V-Ansteuerung real erfolgreich getestet; HIGH = EIN, LOW = AUS;
+  Low-Side-Schaltung, statisches EIN/AUS über den PWM-Eingang.
+  YYNMOS-4 und zweites PC817-Board als Ausgangstreiber sind verworfen.
+- Vollständiger Kabelplan: [Verdrahtungsplan Halmet.txt](<../../Verdrahtungsplan Halmet.txt>).
+  Rauch / PC817 CH1 bleibt ausdrücklich **NICHT hardwareverifiziert**.
+  Keine zusätzliche Abnahme anderer Sensoren oder Alarme.
+- Ausschließlich Dokumentationsabgleich der Nutzerbestätigung;
+  keine Firmwareänderung und kein erneuter Flashvorgang.
 
 ## REAL HARDWARE VERIFIED – Bilgenalarm (14.11.2026)
 
@@ -12,9 +53,9 @@ Stand: 14.11.2026 – real bestätigter Bilgenpfad; bisherige RS-485-/BME280-Abn
 - Kontakt wieder offen: Bilgenalarm verschwindet wieder.
 - GPIO35 wird ACTIVE LOW ausgewertet; die frühere Aussage einer noch
   ausstehenden Korrektur ist für diesen Bilgenpfad überholt.
-- Ausschließlich dieser Bilgenpfad ist damit zusätzlich hardwareverifiziert.
-  Keine Abnahme von FIRE/Rauch, Horn/Summer, Quittiertaster,
-  Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarmen.
+- Die Abnahme vom 14.11. betraf ausschließlich diesen Bilgenpfad,
+  noch nicht FIRE/Rauch, Horn/Summer, Quittiertaster,
+  Tasterbeleuchtung oder Öl-/Temperatur-/Abgasalarme.
 - Temporäre ALARM_DIAG-Instrumentierung ohne Änderung der Funktionslogik
   vollständig entfernt. Danach `pio test -e native`: 88/88 bestanden;
   vollständiger `pio run -e halmet_espidf`: SUCCESS.

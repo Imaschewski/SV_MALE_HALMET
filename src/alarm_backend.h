@@ -18,10 +18,13 @@ class AlarmBackend {
  public:
   static constexpr uint64_t kMotorDelayMs = 5000;
 
-  explicit AlarmBackend(std::function<void(bool)> horn_output = {})
-      : horn_output_(std::move(horn_output)) {
+  explicit AlarmBackend(std::function<void(bool)> horn_output = {},
+                        std::function<void(bool)> ack_light_output = {})
+      : horn_output_(std::move(horn_output)),
+        ack_light_output_(std::move(ack_light_output)) {
     snapshot_.present = true;
     snapshot_.ack_supported = true;
+    if (ack_light_output_) ack_light_output_(snapshot_.horn);
   }
 
   void input(AlarmInput input, bool active, uint64_t now_ms) {
@@ -126,6 +129,8 @@ class AlarmBackend {
       ++next.generation;
     }
     if (next.horn != snapshot_.horn && horn_output_) horn_output_(next.horn);
+    if (next.horn != snapshot_.horn && ack_light_output_)
+      ack_light_output_(next.horn);
     snapshot_ = next;
   }
 
@@ -157,6 +162,7 @@ class AlarmBackend {
   bool button_seen_ = false;
   bool button_high_ = false;
   std::function<void(bool)> horn_output_;
+  std::function<void(bool)> ack_light_output_;
 };
 
 }  // namespace modbus

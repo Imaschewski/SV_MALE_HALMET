@@ -1,5 +1,9 @@
 SV MALÉ – HALMET KABELPLAN
 
+Clean Freeze 21.11.2026: reale RS-485-/BME280-/Bilgenabnahme sowie
+Quittiertaster, Tasterbeleuchtung und Summer bestätigt; Rauch nicht real abgenommen.
+Hornquittierung beendet keinen aktiven Alarm; neue Alarme sind wieder unquittiert.
+
 D1  <- Lichtmaschine Klemme W, über Leitungssicherung nahe Lichtmaschine
 D1- <- Motormasse
 OFFEN: Drehzahl – W-Pegel/Frequenz, Sicherungswert und LP-Jumper.
@@ -24,6 +28,7 @@ Gelbe Jumper CH1, CH2 und CH3 für galvanische Trennung entfernt.
 
 CH1 = Rauchmelder
 IN1/G = 12-V-Signalseite; Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
+NICHT hardwareverifiziert: Rauch / PC817 CH1.
 V1 -> HALMET GPIO34
 G neben V1 -> HALMET-GND
 HALMET 3V3 -> 10 kOhm -> GPIO34 (externer PULL-UP)
@@ -37,25 +42,28 @@ G neben V2 -> HALMET-GND
 HALMET 3V3 -> 10 kOhm -> GPIO35 (externer PULL-UP)
 Jumper CH2 entfernt.
 Bilgenkontakt offen -> GPIO35 HIGH.
-Bilgenkontakt geschlossen / +12 V an IN2 -> GPIO35 LOW = zukünftiger aktiver Bilgenalarm.
+Bilgenkontakt geschlossen / +12 V an IN2 -> GPIO35 LOW = aktiver Bilgenalarm.
+REAL HARDWARE VERIFIED: Bilgenkontakt -> PC817 CH2 -> GPIO35 -> HALMET -> Modbus RTU / RS-485 -> DISPLAY.
+Kontakt offen: kein Bilgenalarm; geschlossen: DISPLAY zeigt „Wasser in der Bilge“; wieder offen: Alarm verschwindet.
 
 CH3 = Alarm-Quittiertaster
 G neben IN3 -> 12-V-Minus
 +12 V -> Quittiertaster -> IN3
-V3 -> HALMET GPIO39
+V3 -> HALMET GPIO39 / Aufdruck „VN“
 G neben V3 -> HALMET-GND
 HALMET 3V3 -> 10 kOhm -> GPIO39 (externer PULL-UP)
 Jumper CH3 entfernt.
 Taster offen -> GPIO39 HIGH.
-Taster gedrückt / +12 V an IN3 -> GPIO39 LOW = zukünftige aktive Quittierung.
+Taster gedrückt / +12 V an IN3 -> GPIO39 LOW = aktive Quittierung.
+REAL HARDWARE VERIFIED: physischer Alarm-Quittiertaster -> PC817 CH3 -> GPIO39/VN.
 
 CH4 = Reserve; nicht beschalten, keine Funktion zuweisen.
 Hardwarelogik: Eingang inaktiv -> Ausgang über Pull-up HIGH;
 Eingang aktiv -> PC817 zieht Ausgang nach Ausgangs-G -> LOW (ACTIVE LOW).
 Die frühere 10-kOhm-PULL-DOWN-Festlegung für GPIO34/35/39 ist verworfen.
-OFFEN: Firmware später separat von ACTIVE HIGH auf ACTIVE LOW korrigieren:
-GPIO34 LOW = FIRE aktiv; GPIO35 LOW = BILGE aktiv; GPIO39 LOW = Quittiertaster gedrückt.
-Diese Firmwarekorrektur ist noch NICHT durchgeführt; keine Firmwareänderung in dieser Dokumentationsiteration.
+GPIO35 LOW = BILGE aktiv; GPIO39 LOW = Quittiertaster gedrückt: real bestätigt.
+OFFEN: Rauch / GPIO34 LOW = FIRE aktiv ist weiterhin NICHT hardwareverifiziert.
+Keine Firmwareänderung in dieser Dokumentationsiteration.
 
 A1  <- Dieseltankgeber Anschluss 1
 A1- <- Dieseltankgeber Anschluss 2
@@ -70,20 +78,29 @@ Frischwassertank: 150 l
 OFFEN: VOTRONIC Farbbelegung und Signalspannung vor Anschluss anhand konkreter Herstellerunterlage verifizieren.
 A3 / A4 <- Unbelegt
 
-GPIO13 -> YYNMOS-4 PWM1
-YYNMOS-4 GND1 -> HALMET-GND
-YYNMOS-4 OUT1+ / OUT1- -> 12-V-Tasterbeleuchtung
+Verbindliche Ausgangsstufe: zwei FR120N-MOSFET-Module.
+YYNMOS-4 und ein zweites PC817-Board als Ausgangstreiber sind verworfen und werden nicht verwendet.
+FR120N: 3,3-V-Ansteuerung real erfolgreich getestet; HIGH = EIN, LOW = AUS.
+Low-Side-Schaltung; statisches EIN/AUS über den mit PWM beschrifteten Eingang.
 
-GPIO14 -> YYNMOS-4 PWM2
-YYNMOS-4 GND2 -> HALMET-GND
-YYNMOS-4 OUT2+ / OUT2- -> 12-V-Buzzer, max. 50 mA
+Tasterbeleuchtung – erstes FR120N-Modul
+HALMET GPIO13 / Aufdruck „13“ -> FR120N PWM
+HALMET-GND -> FR120N GND
+12 V+ -> Tasterbeleuchtung +
+Tasterbeleuchtung - -> FR120N LOAD
+FR120N Last-Minus -> Bordnetz-Minus
+REAL HARDWARE VERIFIED: Tasterbeleuchtung über GPIO13 + FR120N.
 
-YYNMOS-4 DC+ -> abgesicherte 12 V
-YYNMOS-4 DC- -> Bordnetz-Minus
-YYNMOS-4 CH3 / CH4 = Reserve
+Summer – zweites FR120N-Modul
+HALMET GPIO14 / Aufdruck „14“ -> zweites FR120N PWM
+HALMET-GND -> zweites FR120N GND
+12 V+ -> Summer +
+Summer - -> zweites FR120N LOAD
+Zweites FR120N Last-Minus -> Bordnetz-Minus
+REAL HARDWARE VERIFIED: Summer über GPIO14 + FR120N.
+
 OFFEN: Strom/konkrete Ausführung der Tasterbeleuchtung.
 OFFEN: Sicherungswert.
-OFFEN: Klemmenbelegung vor Anschluss mit tatsächlich geliefertem YYNMOS-4 abgleichen.
 BME280 (Adafruit, I2C-Adresse 0x77, real erkannt)
 BME280 VIN -> HALMET I2C 3V3
 BME280 GND -> HALMET I2C GND
@@ -91,6 +108,7 @@ BME280 SDI -> HALMET I2C SDA / GPIO21
 BME280 SCK -> HALMET I2C SCL / GPIO22
 BME280 3Vo, SDO und CS -> unbelegt
 REAL HARDWARE VERIFIED (11.11.2026): BME280 -> HALMET -> Modbus RTU / RS-485 -> DISPLAY; Luftdruck, Temperatur und relative Luftfeuchtigkeit.
+Quelle bleibt der lokale BME280; zusätzliche Ausgabe der Werte auf NMEA 2000.
 
 Hinweis:
 Beim vorhandenen Adafruit-BME280 entspricht SDI im I2C-Betrieb SDA und SCK entspricht SCL. Versorgung erfolgt mit 3,3 V vom HALMET, nicht mit 12 V.

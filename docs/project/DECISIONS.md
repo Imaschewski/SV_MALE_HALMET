@@ -57,10 +57,38 @@
   Quittiertaster: +12 V → Taster → IN3, G neben IN3 → 12-V-Minus.
   Kontakt offen → HIGH; geschlossen / +12 V am Eingang → LOW.
   Rauchmelder selbst bleibt vorerst unbeschaltet und ungetestet.
-  Firmwarekorrektur von ACTIVE HIGH auf ACTIVE LOW für GPIO34/35/39
-  später separat erforderlich: LOW = FIRE / BILGE aktiv beziehungsweise
-  Quittiertaster gedrückt. Noch NICHT durchgeführt; nur Dokumentation,
-  keine zusätzliche Funktionsabnahme der Alarm-/Quittierungsfirmware.
+  ACTIVE-LOW-Auswertung ist implementiert: LOW = FIRE / BILGE aktiv
+  beziehungsweise Quittiertaster gedrückt. Bilge / GPIO35 und
+  Quittiertaster / GPIO39/VN sind real hardwareverifiziert;
+  Rauch / GPIO34 bleibt NICHT hardwareverifiziert.
+
+## Clean Freeze 21.11.2026 – bestätigter Produktivstand
+
+- Modbus RTU / RS-485, HALMET-Erkennung und getrennte Firmwareanzeigen
+  DISPLAY/HALMET v1.0.0 sind real bestätigt; Transportparameter bleiben
+  DISPLAY Master/Client, HALMET Slave/Server 1, 19200 Baud, 8E1.
+- BME280 lokal an GPIO21/22, I2C `0x77`: Temperatur, Feuchte und Druck
+  real über HALMET → Modbus → DISPLAY; zusätzliche Ausgabe auf NMEA 2000.
+  Keine konkurrierende N2K-Quelle für die lokalen Umweltwerte.
+- Verbindliche Ausgangsstufe: GPIO13 → FR120N → 12-V-Tasterbeleuchtung,
+  GPIO14 → FR120N → 12-V-Summer. Real hardwareverifiziert:
+  3,3-V-Ansteuerung, HIGH = EIN, LOW = AUS, Low-Side.
+  YYNMOS-4 und zweites PC817-Board als Lasttreiber sind verworfen.
+- Mehrfachalarmbackend vorhanden. Aktive Alarmzustände bleiben nach
+  Hornquittierung bestehen und sichtbar; ACK beendet keinen Alarm.
+  Neue Alarme nach ACK sind unquittiert; Mehrfachalarm bleibt erhalten.
+  Bilge, physischer Quittiertaster, Beleuchtung und Summer sind real
+  bestätigt. Rauch und weitere simulativ geprüfte Alarmwege sind
+  ausdrücklich NICHT real hardwareverifiziert.
+- DISPLAY AUTO-Off/HOME/Wake real bestätigt: 3 Minuten, vollständig AUS,
+  zuvor HOME mit eingeklappter linker Leiste, Wake-Touch ohne UI-Aktion.
+  WLAN und Bluetooth/BLE werden dort nicht gestartet.
+- DISPLAY-Schwarzbild bleibt OFFEN / SICHERHEITSKRITISCH /
+  NOCH NICHT URSÄCHLICH GEKLÄRT. Temporäre Diagnose ist kein Produktivstand.
+  HALMET-GPIO33-20-Hz-Prüfstand bleibt ebenfalls uncommittet.
+- Bestehende korrekte Versorgung, A/B-Verbindung, Terminierung und
+  PE-Herstellerklärungs-TODO bleiben unverändert. Keine neue Pinbelegung.
+  Keine neuen Codeänderungen, Builds, Tests, Uploads, Flashs oder Pushes.
 
 ## Hardware-Meilenstein 11.11.2026 – REAL HARDWARE VERIFIED
 

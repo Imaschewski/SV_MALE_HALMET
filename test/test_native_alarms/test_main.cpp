@@ -18,7 +18,10 @@ namespace {
 
 struct Fixture {
   std::vector<bool> horn;
-  AlarmBackend alarm{[this](bool active) { horn.push_back(active); }};
+  std::vector<bool> light;
+  AlarmBackend alarm{
+      [this](bool active) { horn.push_back(active); },
+      [this](bool active) { light.push_back(active); }};
   EngineRpm engine;
 
   void levels(std::array<bool, 5> high, uint64_t now) {
@@ -412,6 +415,129 @@ void received_n2k_data_cannot_supply_local_alarms() {
   TEST_ASSERT_EQUAL(Quality::Valid, f.alarm.snapshot(100).quality);
 }
 
+void ack_light_no_alarm_is_off() {
+  Fixture f;
+  f.idle();
+  TEST_ASSERT_FALSE(f.light.back());
+  TEST_ASSERT_EQUAL_UINT(1, f.light.size());
+}
+
+void ack_light_new_fire_is_on() {
+  Fixture f;
+  f.idle();
+  f.levels({false, false, false, true, true}, 100);
+  TEST_ASSERT_EQUAL_HEX32(1, f.alarm.snapshot(100).active);
+  TEST_ASSERT_TRUE(f.light.back());
+}
+
+void ack_light_new_bilge_is_on() {
+  Fixture f;
+  f.idle();
+  f.levels({true, false, false, true, false}, 100);
+  TEST_ASSERT_EQUAL_HEX32(0x10, f.alarm.snapshot(100).active);
+  TEST_ASSERT_TRUE(f.light.back());
+}
+
+void ack_light_two_unacknowledged_alarms_are_on() {
+  Fixture f;
+  f.idle();
+  f.levels({false, false, false, true, false}, 100);
+  const auto snapshot = f.alarm.snapshot(100);
+  TEST_ASSERT_EQUAL_HEX32(0x11, snapshot.active);
+  TEST_ASSERT_EQUAL_HEX32(0, snapshot.acknowledged);
+  TEST_ASSERT_TRUE(f.light.back());
+  TEST_ASSERT_EQUAL_UINT(2, f.light.size());
+}
+
+void ack_light_acknowledgement_turns_off_without_clearing_alarm() {
+  Fixture f;
+  f.idle();
+  f.alarm.input(AlarmInput::Fire, true, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL(CommandResult::Ok, f.button(false, 200).result);
+  const auto snapshot = f.alarm.snapshot(200);
+  TEST_ASSERT_EQUAL_HEX32(1, snapshot.active);
+  TEST_ASSERT_EQUAL_HEX32(1, snapshot.acknowledged);
+  TEST_ASSERT_FALSE(f.light.back());
+}
+
+void ack_light_collective_acknowledgement_turns_off() {
+  Fixture f;
+  f.idle();
+  f.levels({false, false, false, true, false}, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL_HEX32(0x11, f.button(false, 200).value);
+  const auto snapshot = f.alarm.snapshot(200);
+  TEST_ASSERT_EQUAL_HEX32(0x11, snapshot.active);
+  TEST_ASSERT_EQUAL_HEX32(0x11, snapshot.acknowledged);
+  TEST_ASSERT_FALSE(f.light.back());
+}
+
+void ack_light_acknowledged_active_alarm_stays_off() {
+  Fixture f;
+  f.idle();
+  f.alarm.input(AlarmInput::Fire, true, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL(CommandResult::Ok, f.button(false, 200).result);
+  const auto writes = f.light.size();
+  f.alarm.input(AlarmInput::Fire, true, 300);
+  f.alarm.input(AlarmInput::Fire, true, 400);
+  TEST_ASSERT_EQUAL_HEX32(1, f.alarm.snapshot(400).active);
+  TEST_ASSERT_EQUAL_HEX32(1, f.alarm.snapshot(400).acknowledged);
+  TEST_ASSERT_FALSE(f.light.back());
+  TEST_ASSERT_EQUAL_UINT(writes, f.light.size());
+}
+
+void ack_light_new_episode_after_acknowledgement_turns_on() {
+  Fixture f;
+  f.idle();
+  f.alarm.input(AlarmInput::Fire, true, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL(CommandResult::Ok, f.button(false, 200).result);
+  TEST_ASSERT_FALSE(f.light.back());
+  f.alarm.input(AlarmInput::Fire, false, 300);
+  f.alarm.input(AlarmInput::Fire, true, 400);
+  TEST_ASSERT_EQUAL_HEX32(0, f.alarm.snapshot(400).acknowledged);
+  TEST_ASSERT_TRUE(f.light.back());
+}
+
+void ack_light_old_acknowledged_and_new_unacknowledged_alarm_are_on() {
+  Fixture f;
+  f.idle();
+  f.alarm.input(AlarmInput::Fire, true, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL(CommandResult::Ok, f.button(false, 200).result);
+  TEST_ASSERT_FALSE(f.light.back());
+  f.alarm.input(AlarmInput::Bilge, true, 300);
+  const auto snapshot = f.alarm.snapshot(300);
+  TEST_ASSERT_EQUAL_HEX32(0x11, snapshot.active);
+  TEST_ASSERT_EQUAL_HEX32(1, snapshot.acknowledged);
+  TEST_ASSERT_TRUE(f.light.back());
+}
+
+void ack_light_last_unacknowledged_alarm_clears_and_turns_off() {
+  Fixture f;
+  f.idle();
+  f.alarm.input(AlarmInput::Fire, true, 100);
+  f.button(true, 100);
+  TEST_ASSERT_EQUAL(CommandResult::Ok, f.button(false, 200).result);
+  f.alarm.input(AlarmInput::Bilge, true, 300);
+  TEST_ASSERT_TRUE(f.light.back());
+  f.alarm.input(AlarmInput::Bilge, false, 400);
+  const auto snapshot = f.alarm.snapshot(400);
+  TEST_ASSERT_EQUAL_HEX32(1, snapshot.active);
+  TEST_ASSERT_EQUAL_HEX32(1, snapshot.acknowledged);
+  TEST_ASSERT_FALSE(f.light.back());
+}
+
+void ack_light_boot_without_alarm_initializes_low() {
+  Fixture f;
+  TEST_ASSERT_EQUAL_UINT(1, f.light.size());
+  TEST_ASSERT_FALSE(f.light.front());
+  TEST_ASSERT_EQUAL_HEX32(0, f.alarm.snapshot(0).active);
+  TEST_ASSERT_TRUE(f.horn.empty());
+}
+
 }  // namespace
 
 int main() {
@@ -432,5 +558,16 @@ int main() {
   RUN_TEST(backend_rechecks_generation_before_actual_acknowledgement);
   RUN_TEST(exact_registers_status_quality_age_and_generation_wrap);
   RUN_TEST(received_n2k_data_cannot_supply_local_alarms);
+  RUN_TEST(ack_light_no_alarm_is_off);
+  RUN_TEST(ack_light_new_fire_is_on);
+  RUN_TEST(ack_light_new_bilge_is_on);
+  RUN_TEST(ack_light_two_unacknowledged_alarms_are_on);
+  RUN_TEST(ack_light_acknowledgement_turns_off_without_clearing_alarm);
+  RUN_TEST(ack_light_collective_acknowledgement_turns_off);
+  RUN_TEST(ack_light_acknowledged_active_alarm_stays_off);
+  RUN_TEST(ack_light_new_episode_after_acknowledgement_turns_on);
+  RUN_TEST(ack_light_old_acknowledged_and_new_unacknowledged_alarm_are_on);
+  RUN_TEST(ack_light_last_unacknowledged_alarm_clears_and_turns_off);
+  RUN_TEST(ack_light_boot_without_alarm_initializes_low);
   return UNITY_END();
 }
